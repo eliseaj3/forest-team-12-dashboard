@@ -37,6 +37,12 @@ Brief question 3: which states do our customers get let down in most often?
 6. Which five customer states have the highest share of delivered orders arriving late, among states with at least 300 delivered orders?
 7. Which five customer states have the most late deliveries in total, so a large state with a moderate late rate is not hidden behind a small state with a high one?
 
+Brief question 4: at what times of year do we break our promise most, compared with a normal month?
+
+8. For each full month from January 2024 to August 2025, what share of delivered orders arrived late, and which months were furthest above a normal (median) month?
+9. In those worst months, did order volume spike above a normal month, or did lateness rise without extra orders?
+10. In those worst months, did checkout still promise the usual delivery time (days from order to promised date) while actual delivery took longer?
+
 ## Metric definitions
 
 ## Data sources
