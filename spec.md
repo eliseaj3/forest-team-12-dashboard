@@ -84,7 +84,22 @@ Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 
 
 ## Screens and interactions
 
-Notes carried into step 4 (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
+Four screens, one per question in Camila's email, in the order she asked
+them, so she can walk leadership through how often, whether it matters,
+where, and when. Each screen carries one takeaway headline.
+
+| Screen | Answers | Framed questions | Shows | Filters |
+|---|---|---|---|---|
+| 1. How often we're late | Brief Q1 | 1, 2 | Late share as a headline number (6.77%); median and 90th-percentile days late as two number tiles | None |
+| 2. Does late hurt reviews? | Brief Q2 | 3, 4, 5 | Average review score on time vs late; 1-star share on time vs late; average score by lateness band (on time, 1–3, 4–7, 8+ days late) | None |
+| 3. Where we let customers down | Brief Q3 | 6, 7 | Top five states by late share (states with ≥ 300 delivered orders) and top five states by late count, side by side | None |
+| 4. When we break the promise | Brief Q4 | 8, 9, 10 | Monthly late share, January 2024–August 2025, with the normal (median) month as a reference line and the three months furthest above it highlighted; volume change vs the previous 3 months; median promised days vs median actual days per month | None |
+
+No screen has a filter: each answers a fixed question over a fixed period,
+and Camila presents rather than explores. Filters can be added later in
+Make it yours.
+
+Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
 
 - The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
 - Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
