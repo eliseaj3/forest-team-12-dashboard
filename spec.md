@@ -72,7 +72,7 @@ Shared terms used below:
 | Median promised days (Q10) | median of `estimated_delivery_date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.estimated_delivery_date` |
 | Median actual days (Q10) | median of `delivered_at::date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.delivered_at` |
 
-Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 96,470); median 7 and 90th percentile 22 days late; average score 4.29 on time vs 2.27 late; 1-star share 6.6% vs 53.8%; by band 4.29 / 3.29 / 2.11 / 1.70; normal-month late share 4.45%; November 2024 12.4% late with orders +71% vs the previous 3 months; March 2025 19.0% late with orders +10%.
+Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 96,470); median 7 and 90th percentile 22 days late; average score 4.29 on time vs 2.27 late; 1-star share 6.6% vs 53.8%; by band 4.29 / 3.29 / 2.11 / 1.70; normal-month late share 4.44% (4.443%, the middle of the 20 monthly shares); November 2024 12.4% late with orders +71% vs the previous 3 months; March 2025 19.0% late with orders +10%.
 
 ## Data sources
 
