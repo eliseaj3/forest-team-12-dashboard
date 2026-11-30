@@ -84,7 +84,7 @@ Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 
 
 ## Screens and interactions
 
-Notes carried into step 4 (from the Q9 review, approved by Henry Hubbard, Spec Lead):
+Notes carried into step 4 (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
 
 - The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
 - Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
@@ -92,6 +92,6 @@ Notes carried into step 4 (from the Q9 review, approved by Henry Hubbard, Spec L
 
 ## Acceptance criteria
 
-- **AC-1** (question 9): Given the monthly volume-change figure, when it is computed for January–August 2025 and for 2024, then no value is shown for any month whose 3 prior months are not all within January 2024–August 2025 (January, February and March 2024 show "not enough history"), and April 2024 shows +37% and November 2024 shows +71%.
+- **AC-1** (question 9): Given the volume change vs the previous 3 months, when it is computed for every month from January 2024 to August 2025, then January, February and March 2024 show "not enough history" and no value, April 2024 shows +37%, and November 2024 shows +71%.
 
 ## Out of scope
