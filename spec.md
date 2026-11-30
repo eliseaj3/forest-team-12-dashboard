@@ -1,0 +1,88 @@
+# Spec: Tucana delivery-promise dashboard
+
+Source brief: `briefs/stakeholder-email.md` (Camila Duarte, Head of Delivery Operations).
+
+## Stakeholder and decision
+
+**Reader:** Camila Duarte, Head of Delivery Operations, Tucana Marketplace.
+She opens the dashboard before the peak-season review and shows it to the
+leadership team (non-logistics) in a five-minute agenda slot, so every
+answer must be obvious at a glance.
+
+**Decision:** Before the holidays, decide where (which states) and when
+(which stretches of the year) to add delivery capacity, and where to stop
+promising delivery dates Tucana can't keep, starting with whether late
+delivery hurts customer reviews enough to justify the spending at all.
+
+**Context:** Last November (November 2024 in the data) orders jumped about
+63% over October and the share delivered late roughly tripled. The data runs
+from September 2023 to October 2025, so the dashboard plans for this
+November from last year's pattern.
+
+## Framed questions
+
+Brief question 1: how often do we miss the delivery date we promise at checkout?
+
+1. Of all delivered orders, what share arrived after the delivery date promised at checkout?
+2. When an order is late, how many days late is it: the median, and the worst 10%?
+
+Brief question 2: how much does a late delivery hurt what customers think of us?
+
+3. What is the average review score for orders delivered on time versus orders delivered late?
+4. What share of on-time orders get a 1-star review, versus late orders?
+5. How does the average review score fall as lateness grows (on time, 1–3 days late, 4–7 days late, more than 7 days late)?
+
+Brief question 3: which states do our customers get let down in most often?
+
+6. Which five customer states have the highest share of delivered orders arriving late, among states with at least 300 delivered orders?
+7. Which five customer states have the most late deliveries in total, so a large state with a moderate late rate is not hidden behind a small state with a high one?
+
+Brief question 4: at what times of year do we break our promise most, compared with a normal month?
+
+8. For each full month from January 2024 to August 2025, what share of delivered orders arrived late, and which months were furthest above a normal (median) month?
+9. In those worst months, did order volume spike above the previous three months, or did lateness rise without extra orders?
+10. In those worst months, did checkout still promise the usual delivery time (days from order to promised date) while actual delivery took longer?
+
+## Metric definitions
+
+Shared terms used below:
+
+- **Delivered order:** `orders.status = 'delivered'` and `orders.delivered_at` is not null (96,470 orders; 8 orders marked delivered with no delivery date are excluded because they cannot be judged).
+- **Days late:** `orders.delivered_at::date - orders.estimated_delivery_date`. **Late** means days late > 0; arriving on the promised day is on time.
+- **Order's review:** the latest review for the order (latest `reviews.created_on`, ties broken by highest `reviews.review_id`), so each order counts once (547 orders have more than one review).
+- **Order month:** the calendar month of `orders.ordered_at` (when the promise was made).
+- **Analysis window (monthly metrics):** orders placed 2024-01-01 to 2025-08-31, the 20 full months.
+
+| Metric | Formula | Granularity | Filters | Source |
+|---|---|---|---|---|
+| Late share (Q1) | late delivered orders ÷ delivered orders × 100 | One number for the whole period | Delivered orders | `orders.status`, `orders.delivered_at`, `orders.estimated_delivery_date` |
+| Median days late (Q2) | median of days late, over late orders | One number | Delivered orders that are late | `orders.delivered_at`, `orders.estimated_delivery_date` |
+| 90th-percentile days late (Q2) | 90th percentile of days late, over late orders | One number | Delivered orders that are late | `orders.delivered_at`, `orders.estimated_delivery_date` |
+| Average review score, on time vs late (Q3) | mean of the order's review score, per group | One row per group (on time, late) | Delivered orders with a review | `orders.*` as above, `reviews.order_id`, `reviews.score`, `reviews.created_on`, `reviews.review_id` |
+| 1-star share, on time vs late (Q4) | orders whose review score = 1 ÷ orders with a review × 100, per group | One row per group (on time, late) | Delivered orders with a review | as Q3 |
+| Average review score by lateness band (Q5) | mean of the order's review score, per band | One row per band: on time (≤ 0), 1–3, 4–7, 8+ days late | Delivered orders with a review | as Q3 |
+| State late share (Q6) | late delivered orders ÷ delivered orders × 100, per customer state; top 5 | One row per customer state | Delivered orders; states with ≥ 300 delivered orders | `orders.customer_id`, `customers.customer_id`, `customers.state`, plus Q1 columns |
+| State late count (Q7) | count of late delivered orders, per customer state; top 5 | One row per customer state | Delivered orders | as Q6 |
+| Monthly late share (Q8) | late delivered orders ÷ delivered orders × 100, per order month | One row per order month | Delivered orders in the analysis window | `orders.ordered_at` plus Q1 columns |
+| Normal-month late share (Q8) | median of the 20 monthly late shares | One number | Analysis window | derived from Monthly late share |
+| Gap to normal month (Q8) | monthly late share − normal-month late share, in percentage points | One row per order month | Analysis window | derived |
+| Orders placed per month (Q9) | count of all orders (any status) per order month | One row per order month | Analysis window | `orders.order_id`, `orders.ordered_at` |
+| Volume change vs previous 3 months (Q9) | (orders placed in month ÷ average orders placed in the 3 prior months − 1) × 100 | One row per order month | Analysis window (prior months may fall before it) | derived from Orders placed per month |
+| Median promised days (Q10) | median of `estimated_delivery_date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.estimated_delivery_date` |
+| Median actual days (Q10) | median of `delivered_at::date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.delivered_at` |
+
+Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 96,470); median 7 and 90th percentile 22 days late; average score 4.29 on time vs 2.27 late; 1-star share 6.6% vs 53.8%; by band 4.29 / 3.29 / 2.11 / 1.70; normal-month late share 4.45%; November 2024 12.4% late with orders +71% vs the previous 3 months; March 2025 19.0% late with orders +10%.
+
+## Data sources
+
+| Table | Columns used | One row is |
+|---|---|---|
+| `orders` | `order_id`, `customer_id`, `status`, `ordered_at`, `delivered_at`, `estimated_delivery_date` | One order placed by one customer |
+| `reviews` | `review_id`, `order_id`, `score`, `created_on` | One customer review of an order |
+| `customers` | `customer_id`, `state` | The customer on one order |
+
+## Screens and interactions
+
+## Acceptance criteria
+
+## Out of scope
