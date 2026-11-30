@@ -52,6 +52,7 @@ Shared terms used below:
 - **Order's review:** the latest review for the order (latest `reviews.created_on`, ties broken by highest `reviews.review_id`), so each order counts once (547 orders have more than one review).
 - **Order month:** the calendar month of `orders.ordered_at` (when the promise was made).
 - **Analysis window (monthly metrics):** orders placed 2024-01-01 to 2025-08-31, the 20 full months.
+- **Date scope:** Q1–Q7 use all delivered orders regardless of date (late share 6.77%, 96,470 orders); the monthly metrics (Q8–Q10) use the analysis window (late share 6.79%, 96,203 orders). The gap comes from the thin months at either end and is expected.
 
 | Metric | Formula | Granularity | Filters | Source |
 |---|---|---|---|---|
@@ -67,7 +68,7 @@ Shared terms used below:
 | Normal-month late share (Q8) | median of the 20 monthly late shares | One number | Analysis window | derived from Monthly late share |
 | Gap to normal month (Q8) | monthly late share − normal-month late share, in percentage points | One row per order month | Analysis window | derived |
 | Orders placed per month (Q9) | count of all orders (any status) per order month | One row per order month | Analysis window | `orders.order_id`, `orders.ordered_at` |
-| Volume change vs previous 3 months (Q9) | (orders placed in month ÷ average orders placed in the 3 prior months − 1) × 100 | One row per order month | Analysis window (prior months may fall before it) | derived from Orders placed per month |
+| Volume change vs previous 3 months (Q9) | (orders placed in month ÷ average orders placed in the 3 prior months − 1) × 100 | One row per order month | Only months whose 3 prior months all fall in the analysis window (April 2024 onward); January–March 2024 show "not enough history" and no value, because late 2023 holds almost no orders and would produce false spikes (+638% in January 2024) | derived from Orders placed per month |
 | Median promised days (Q10) | median of `estimated_delivery_date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.estimated_delivery_date` |
 | Median actual days (Q10) | median of `delivered_at::date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.delivered_at` |
 
@@ -83,6 +84,14 @@ Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 
 
 ## Screens and interactions
 
+Notes carried into step 4 (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
+
+- The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
+- Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
+- Show full state names, not codes (RJ = Rio de Janeiro).
+
 ## Acceptance criteria
+
+- **AC-1** (question 9): Given the volume change vs the previous 3 months, when it is computed for every month from January 2024 to August 2025, then January, February and March 2024 show "not enough history" and no value, April 2024 shows +37%, and November 2024 shows +71%.
 
 ## Out of scope
