@@ -108,5 +108,25 @@ Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscion
 ## Acceptance criteria
 
 - **AC-1** (question 9): Given the volume change vs the previous 3 months, when it is computed for every month from January 2024 to August 2025, then January, February and March 2024 show "not enough history" and no value, April 2024 shows +37%, and November 2024 shows +71%.
+- **AC-2** (question 1, screen 1): Given all delivered orders, when screen 1 loads, then the headline late share shows 6.77% (6,534 late of 96,470 delivered orders).
+- **AC-3** (question 2, screen 1): Given the delivered orders that are late, when screen 1 loads, then the median days late tile shows 7 days and the 90th-percentile tile shows 22 days.
+- **AC-4** (question 3, screen 2): Given delivered orders with a review (89,443 on time, 6,381 late), when screen 2 loads, then the average review score shows 4.29 for on-time orders and 2.27 for late orders.
+- **AC-5** (question 4, screen 2): Given the same orders, when screen 2 loads, then the 1-star share shows 6.6% for on-time orders and 53.8% for late orders.
+- **AC-6** (question 5, screen 2): Given the same orders, when screen 2 loads, then the average review score by lateness band shows, in this order, on time 4.29, 1–3 days late 3.29, 4–7 days late 2.11, more than 7 days late 1.70.
+- **AC-7** (question 6, screen 3): Given customer states with at least 300 delivered orders, when screen 3 loads, then the top five by late share show, in this order, Alagoas 21.4%, Maranhão 17.4%, Sergipe 15.2%, Piauí 13.9%, Ceará 13.8%, with full state names.
+- **AC-8** (question 7, screen 3): Given all customer states, when screen 3 loads, then the top five by late deliveries show, in this order, São Paulo 1,820, Rio de Janeiro 1,495, Minas Gerais 519, Bahia 396, Rio Grande do Sul 325, with full state names.
+- **AC-9** (question 8, screen 4): Given the monthly late share chart, when screen 4 loads, then it shows exactly the 20 months from January 2024 to August 2025, a normal-month reference line at 4.44%, and highlights exactly three months: March 2025 (19.0%), February 2025 (14.1%) and November 2024 (12.4%).
+- **AC-10** (question 9, screen 4): Given the three highlighted months, when screen 4 loads, then the volume change vs the previous 3 months shows November 2024 +71%, February 2025 −1% and March 2025 +10%, and January–May 2024 carry the "launch ramp-up" label.
+- **AC-11** (question 10, screen 4): Given median promised and actual delivery days per order month, when screen 4 loads, then November 2024 shows 23 promised vs 13 actual, February 2025 25 vs 14, March 2025 22 vs 13, and October 2024 (the normal month before the peak) 23 vs 10.
+- **AC-12** (all screens): Given the dashboard, when it loads, then it has exactly four screens in the order 1–4 above, each opens with one takeaway headline, and no screen has a filter.
 
 ## Out of scope
+
+- **Filters and drill-downs** (date pickers, state or category selectors): Camila presents rather than explores. They can be added later in Make it yours.
+- **Forecasts:** the dashboard shows last year's pattern; it does not predict this November's volume or late share.
+- **Cost of capacity:** Tucana has no shipping cost, carrier or warehouse data, so the dashboard shows where and when, not how much to spend.
+- **Why an order was late** (seller hand-off vs carrier transit): question 10 compares promised and actual days only.
+- **Seller, product and category breakdowns.**
+- **Geography below the state** (city, zip code).
+- **Orders that were not delivered** (canceled, unavailable, in transit) and the 8 orders marked delivered with no delivery date.
+- **Months outside January 2024–August 2025** on the monthly charts; late 2023 and September–October 2025 hold too few orders.
