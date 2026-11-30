@@ -72,7 +72,7 @@ Shared terms used below:
 | Median promised days (Q10) | median of `estimated_delivery_date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.estimated_delivery_date` |
 | Median actual days (Q10) | median of `delivered_at::date - ordered_at::date` | One row per order month | Delivered orders in the analysis window | `orders.ordered_at`, `orders.delivered_at` |
 
-Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 96,470); median 7 and 90th percentile 22 days late; average score 4.29 on time vs 2.27 late; 1-star share 6.6% vs 53.8%; by band 4.29 / 3.29 / 2.11 / 1.70; normal-month late share 4.45%; November 2024 12.4% late with orders +71% vs the previous 3 months; March 2025 19.0% late with orders +10%.
+Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 96,470); median 7 and 90th percentile 22 days late; average score 4.29 on time vs 2.27 late; 1-star share 6.6% vs 53.8%; by band 4.29 / 3.29 / 2.11 / 1.70; normal-month late share 4.44% (4.443%, the middle of the 20 monthly shares); November 2024 12.4% late with orders +71% vs the previous 3 months; March 2025 19.0% late with orders +10%.
 
 ## Data sources
 
@@ -84,14 +84,60 @@ Values confirmed against the database on 2026-11-30: late share 6.77% (6,534 of 
 
 ## Screens and interactions
 
-Notes carried into step 4 (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
+Four screens, one per question in Camila's email, in the order she asked
+them, so she can walk leadership through how often, whether it matters,
+where, and when. Each screen carries one takeaway headline.
+
+| Screen | Answers | Framed questions | Shows | Filters |
+|---|---|---|---|---|
+| 1. How often we're late | Brief Q1 | 1, 2 | Late share as a headline number (6.77%); median and 90th-percentile days late as two number tiles | Customer state |
+| 2. Does late hurt reviews? | Brief Q2 | 3, 4, 5 | Average review score on time vs late; 1-star share on time vs late; average score by lateness band (on time, 1–3, 4–7, 8+ days late) | Customer state |
+| 3. Where we let customers down | Brief Q3 | 6, 7 | Top five states by late share (states with ≥ 300 delivered orders) and top five states by late count, side by side | None |
+| 4. When we break the promise | Brief Q4 | 8, 9, 10 | Monthly late share, January 2024–August 2025, with the normal (median) month as a reference line and the three months furthest above it highlighted; volume change vs the previous 3 months; median promised days vs median actual days per month | Customer state |
+
+One filter: **customer state**, in the sidebar, on screens 1, 2 and 4. Its
+default is "All states", which shows the figures in the acceptance criteria,
+so Camila can present without touching it. Choosing a state lets her show
+leadership one state's late share, review damage and calendar, linking
+"where" to "when" for the capacity decision. The list offers only the 21
+states with at least 300 delivered orders (the same cut-off as question 6),
+shown by full name; smaller states have too few orders a month for a
+monthly chart. Every figure on those screens, including the normal-month
+line, the three highlighted months and the volume change, is recomputed
+for the chosen state. Screen 3 has no filter, because it ranks the states.
+
+Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
 
 - The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
 - Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
 - Show full state names, not codes (RJ = Rio de Janeiro).
+- Screen 4: the monthly late share chart is the main chart; volume change and promised vs actual days sit beneath it as supporting charts.
+- Screen 4: the promised vs actual headline says the promise held while delivery slowed (February–March 2025 took 13–14 days against 10 in October 2024, with 22–25 days promised in each of those months), so the gap between the two lines is not read as "we deliver early".
+- Screen 3: the two top-five lists share no state; its headline says so (small states are late most often, large states hold most of the late orders).
 
 ## Acceptance criteria
 
 - **AC-1** (question 9): Given the volume change vs the previous 3 months, when it is computed for every month from January 2024 to August 2025, then January, February and March 2024 show "not enough history" and no value, April 2024 shows +37%, and November 2024 shows +71%.
+- **AC-2** (question 1, screen 1): Given all delivered orders, when screen 1 loads, then the headline late share shows 6.77% (6,534 late of 96,470 delivered orders).
+- **AC-3** (question 2, screen 1): Given the delivered orders that are late, when screen 1 loads, then the median days late tile shows 7 days and the 90th-percentile tile shows 22 days.
+- **AC-4** (question 3, screen 2): Given delivered orders with a review (89,443 on time, 6,381 late), when screen 2 loads, then the average review score shows 4.29 for on-time orders and 2.27 for late orders.
+- **AC-5** (question 4, screen 2): Given the same orders, when screen 2 loads, then the 1-star share shows 6.6% for on-time orders and 53.8% for late orders.
+- **AC-6** (question 5, screen 2): Given the same orders, when screen 2 loads, then the average review score by lateness band shows, in this order, on time 4.29, 1–3 days late 3.29, 4–7 days late 2.11, more than 7 days late 1.70.
+- **AC-7** (question 6, screen 3): Given customer states with at least 300 delivered orders, when screen 3 loads, then the top five by late share show, in this order, Alagoas 21.4%, Maranhão 17.4%, Sergipe 15.2%, Piauí 13.9%, Ceará 13.8%, with full state names.
+- **AC-8** (question 7, screen 3): Given all customer states, when screen 3 loads, then the top five by late deliveries show, in this order, São Paulo 1,820, Rio de Janeiro 1,495, Minas Gerais 519, Bahia 396, Rio Grande do Sul 325, with full state names.
+- **AC-9** (question 8, screen 4): Given the monthly late share chart, when screen 4 loads, then it shows exactly the 20 months from January 2024 to August 2025, a normal-month reference line at 4.44%, and highlights exactly three months: March 2025 (19.0%), February 2025 (14.1%) and November 2024 (12.4%).
+- **AC-10** (question 9, screen 4): Given the three highlighted months, when screen 4 loads, then the volume change vs the previous 3 months shows November 2024 +71%, February 2025 −1% and March 2025 +10%, and January–May 2024 carry the "launch ramp-up" label.
+- **AC-11** (question 10, screen 4): Given median promised and actual delivery days per order month, when screen 4 loads, then November 2024 shows 23 promised vs 13 actual, February 2025 25 vs 14, March 2025 22 vs 13, and October 2024 (the normal month before the peak) 23 vs 10.
+- **AC-12** (all screens): Given the dashboard, when it loads, then it has exactly four screens in the order 1–4 above, each opens with one takeaway headline, and the only filter is customer state, on screens 1, 2 and 4, defaulting to "All states".
+- **AC-13** (filter, screens 1, 2 and 4): Given the customer state filter, when it is opened, then it lists exactly the 21 states with at least 300 delivered orders, by full name; and when São Paulo is chosen, then screen 1 shows 4.49% late (1,820 of 40,494), median 5 and 90th percentile 17 days late, screen 2 shows an average review of 4.32 on time vs 2.55 late, and screen 4 shows 20 months with the normal-month line at 3.26%.
 
 ## Out of scope
+
+- **Filters other than customer state** (date pickers, category selectors) and drill-downs: Camila presents rather than explores. They can be added later in Make it yours.
+- **Forecasts:** the dashboard shows last year's pattern; it does not predict this November's volume or late share.
+- **Cost of capacity:** Tucana has no shipping cost, carrier or warehouse data, so the dashboard shows where and when, not how much to spend.
+- **Why an order was late** (seller hand-off vs carrier transit): question 10 compares promised and actual days only.
+- **Seller, product and category breakdowns.**
+- **Geography below the state** (city, zip code).
+- **Orders that were not delivered** (canceled, unavailable, in transit) and the 8 orders marked delivered with no delivery date.
+- **Months outside January 2024–August 2025** on the monthly charts; late 2023 and September–October 2025 hold too few orders.
