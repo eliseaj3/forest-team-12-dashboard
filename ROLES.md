@@ -37,7 +37,11 @@ One row per person. The same role may appear on more than one row.
 
 | Name | GitHub username | Role |
 |---|---|---|
-| Anna Trivette | Anna-Angel | Data Lead |
+| Elise Johnson | eliseaj3 | Delivery Lead |
+| Anna Trivette | Anna-Angel | Spec Lead |
+| Esteban | estebancifuentes | Design Lead |
+| Henry | HenryHubbard | Data Lead |
+| Joe | JosephViscione | Pitch Lead |
 
 ## Side quests
 
