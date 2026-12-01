@@ -106,7 +106,7 @@ monthly chart. Every figure on those screens, including the normal-month
 line, the three highlighted months and the volume change, is recomputed
 for the chosen state. Screen 3 has no filter, because it ranks the states.
 
-Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
+Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review; the last three, and the customer-state filter above, were added by Joe Viscione and approved by Henry Hubbard on 2026-12-01):
 
 - The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
 - Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
