@@ -481,4 +481,10 @@ def eligible_states(engine: sqlalchemy.Engine) -> pd.DataFrame:
     Returns one row per state, alphabetical by full name: state (code such
     as 'SP'), state_name (full name such as 'São Paulo').
     """
-    raise NotImplementedError("Issue #25")
+    sql = f"""
+        SELECT state
+        FROM ({STATE_COUNTS}) AS per_state
+        WHERE delivered_orders >= 300
+    """
+    frame = _with_state_names(read_sql(engine, sql))
+    return frame.sort_values("state_name").reset_index(drop=True)
