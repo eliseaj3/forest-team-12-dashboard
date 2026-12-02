@@ -169,3 +169,30 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
         ORDER BY is_late  -- false sorts first: "On time", then "Late"
     """
     return read_sql(engine, sql, {"state": state})
+
+
+THIN_MONTH_ORDERS = 30  # AC-14: a state-month with fewer delivered orders is thin
+
+
+def volume_change(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Orders placed per month and the change vs the previous 3 months (Q9).
+
+    One row per order month, January 2024 to August 2025 (20 rows, oldest
+    first, a month with no orders still listed with 0): month (first day of
+    the month), orders_placed (all orders, any status), delivered_orders
+    (status 'delivered' with a delivery date), volume_change_pct, note.
+
+    volume_change_pct = (orders placed in the month / average orders placed
+    in the 3 prior months - 1) x 100. It is empty (NaN) when the month has no
+    value:
+    - January-March 2024: the 3 prior months fall outside the window; note
+      "not enough history" (AC-1).
+    - With a state chosen (AC-14): a month with fewer than 30 delivered
+      orders is thin, note "too few orders"; a month whose own or 3 prior
+      months include a thin month has no value either.
+    Otherwise note is empty.
+
+    `state` is a customer state code such as 'SP'; None means all states
+    (no thin months). It is passed to the query as a parameter.
+    """
+    raise NotImplementedError("Issue #18")
