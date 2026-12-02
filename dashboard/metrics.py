@@ -96,7 +96,8 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
 
 
 # Delivered orders with a review, one row per order: its latest review's score
-# (latest created_on, ties broken by highest review_id) and whether it was late.
+# (latest created_on, ties broken by highest review_id), whether it was late,
+# and by how many days (negative or 0 means on time).
 # Same delivered-order filter and state handling as late_share.
 REVIEWED_ORDERS = """
     WITH latest_review AS (
@@ -109,6 +110,7 @@ REVIEWED_ORDERS = """
             o.delivered_at::date > o.estimated_delivery_date AS is_late,
             CASE WHEN o.delivered_at::date > o.estimated_delivery_date
                  THEN 'Late' ELSE 'On time' END AS timeliness,
+            o.delivered_at::date - o.estimated_delivery_date AS days_late,
             lr.score
         FROM orders AS o
         JOIN latest_review AS lr ON lr.order_id = o.order_id
@@ -169,6 +171,39 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
         ORDER BY is_late  -- false sorts first: "On time", then "Late"
     """
     return read_sql(engine, sql, {"state": state})
+
+
+LATENESS_BANDS = ["On time", "1–3 days late", "4–7 days late", "More than 7 days late"]
+
+
+def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Average review score by how late the order arrived (Q5).
+
+    Same orders and latest-review rule as review_score. Days late = delivery
+    date minus estimated delivery date. Bands: on time (0 or less), 1–3,
+    4–7, and more than 7 days late. `state` is a customer state code such as
+    'SP'; None means all states. It is passed to the query as a parameter.
+
+    Returns one row per band, in LATENESS_BANDS order: band, reviewed_orders,
+    avg_review_score (1-5). A band with no reviewed orders has no row.
+    """
+    # The query numbers the bands 0-3 (their place in LATENESS_BANDS); the
+    # labels come from LATENESS_BANDS so the screen and the query cannot drift.
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            CASE WHEN days_late <= 0 THEN 0
+                 WHEN days_late <= 3 THEN 1
+                 WHEN days_late <= 7 THEN 2
+                 ELSE 3 END AS band_index,
+            COUNT(*) AS reviewed_orders,
+            AVG(score) AS avg_review_score
+        FROM reviewed
+        GROUP BY band_index
+        ORDER BY band_index
+    """
+    frame = read_sql(engine, sql, {"state": state})
+    frame.insert(0, "band", [LATENESS_BANDS[i] for i in frame["band_index"]])
+    return frame.drop(columns="band_index")
 
 
 THIN_MONTH_ORDERS = 30  # AC-14: a state-month with fewer delivered orders is thin

@@ -5,10 +5,12 @@ import pandas as pd
 from sqlalchemy import text
 
 from dashboard.metrics import (
+    LATENESS_BANDS,
     days_late,
     late_share,
     one_star_share,
     review_score,
+    score_by_band,
     volume_change,
 )
 
@@ -177,6 +179,41 @@ def test_ac13_sao_paulo_review_score_shows(engine):
     frame = review_score(engine, state="SP")
     assert round(float(_group(frame, "On time")["avg_review_score"]), 2) == 4.32
     assert round(float(_group(frame, "Late")["avg_review_score"]), 2) == 2.55
+
+
+# Independent road for the lateness bands: the same NOT EXISTS latest-review
+# road as above, with each band picked by its own WHERE clause on days late
+# instead of a CASE and GROUP BY.
+DAYS_LATE = "(o.delivered_at::date - o.estimated_delivery_date)"
+BAND_CONDITIONS = {
+    "On time": f" AND {DAYS_LATE} <= 0",
+    "1–3 days late": f" AND {DAYS_LATE} BETWEEN 1 AND 3",
+    "4–7 days late": f" AND {DAYS_LATE} BETWEEN 4 AND 7",
+    "More than 7 days late": f" AND {DAYS_LATE} > 7",
+}
+
+
+def _check_score_by_band(engine, frame: pd.DataFrame, extra: str = "") -> None:
+    assert list(frame["band"]) == LATENESS_BANDS
+    for _, row in frame.iterrows():
+        where = REVIEWED + BAND_CONDITIONS[row["band"]] + extra
+        assert int(row["reviewed_orders"]) == int(scalar(engine, "SELECT COUNT(*)" + where))
+        independent = scalar(engine, "SELECT AVG(r.score)" + where)
+        assert round(float(row["avg_review_score"]), 4) == round(float(independent), 4)
+
+
+def test_ac6_score_by_band_reconciles(engine):
+    _check_score_by_band(engine, score_by_band(engine))
+
+
+def test_ac6_score_by_band_shows(engine):
+    frame = score_by_band(engine)
+    assert list(frame["band"]) == LATENESS_BANDS
+    assert [round(float(x), 2) for x in frame["avg_review_score"]] == [4.29, 3.29, 2.11, 1.70]
+
+
+def test_ac13_sao_paulo_score_by_band_reconciles(engine):
+    _check_score_by_band(engine, score_by_band(engine, state="SP"), O_IN_SAO_PAULO)
 
 
 # Independent road for monthly volume (#18): group orders by EXTRACT(YEAR/MONTH)
