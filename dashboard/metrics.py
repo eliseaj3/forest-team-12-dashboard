@@ -217,6 +217,8 @@ def _monthly_counts(engine: sqlalchemy.Engine, state: str | None) -> pd.DataFram
     the chosen state still gets a row (0 orders, thin). Same delivered-order
     filter and state handling as late_share.
     """
+    # Analysis window, Jan 2024 to Aug 2025: the month list runs to the first
+    # of August; the order filter stops before 1 September so all of August counts.
     sql = """
         WITH months AS (
             SELECT generate_series(DATE '2024-01-01', DATE '2025-08-01', INTERVAL '1 month')::date AS month
