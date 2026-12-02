@@ -53,9 +53,9 @@ def test_ac13_sao_paulo_late_share_shows(engine):
 
 
 # Independent road for days late: the database only lists each late order's
-# days late (state picked with a subquery, no join), and pandas finds the
-# median and 90th percentile itself (linear interpolation, the same rule as
-# Postgres percentile_cont).
+# days late (no join; the São Paulo tests add IN_SAO_PAULO's subquery), and
+# pandas finds the median and 90th percentile itself (linear interpolation,
+# the same rule as Postgres percentile_cont).
 INDEPENDENT_DAYS_LATE = """
     SELECT delivered_at::date - estimated_delivery_date AS days_late
     FROM orders

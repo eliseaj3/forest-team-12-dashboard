@@ -70,7 +70,9 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
     code such as 'SP'; None means all states. It is passed to the query as a
     parameter.
 
-    Returns one row: late_orders, median_days_late, p90_days_late.
+    Returns one row: late_orders, median_days_late, p90_days_late. With no
+    late orders (possible only for a small state), late_orders is 0 and both
+    percentiles are empty (NaN): the screen shows a short note, not a number.
     """
     # Same delivered-order filter and state handling as late_share. The
     # percentiles use percentile_cont (linear interpolation between orders).
