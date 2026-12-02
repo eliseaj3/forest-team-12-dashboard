@@ -42,4 +42,18 @@ def late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFr
 
     Returns one row: late_orders, delivered_orders, late_share_pct (0-100).
     """
-    raise NotImplementedError("Issue #12")
+    # LEFT JOIN keeps every delivered order in the all-states figure, even one
+    # whose customer row is missing. The CAST lets Postgres type a NULL state.
+    sql = """
+        SELECT
+            COUNT(*) FILTER (WHERE o.delivered_at::date > o.estimated_delivery_date) AS late_orders,
+            COUNT(*) AS delivered_orders,
+            100.0 * COUNT(*) FILTER (WHERE o.delivered_at::date > o.estimated_delivery_date)
+                / NULLIF(COUNT(*), 0) AS late_share_pct
+        FROM orders AS o
+        LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+        WHERE o.status = 'delivered'
+          AND o.delivered_at IS NOT NULL
+          AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+    """
+    return read_sql(engine, sql, {"state": state})
