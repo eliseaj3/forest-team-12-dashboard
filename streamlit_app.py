@@ -137,6 +137,8 @@ def load_score_by_band(state=None):
 # design.md labels the last lateness band "8+ days late" (same orders as the
 # spec's "more than 7 days late").
 BAND_LABELS = {"More than 7 days late": "8+ days late"}
+# "Late" keeps one color on every chart: the accent, as in Q3 and Q4.
+LATE_BANDS = ["1–3 days late", "4–7 days late", "8+ days late"]
 REVIEW_SCOPE = (
     f"All states · full historical period ({FULL_PERIOD}) · "
     "latest review per delivered order."
@@ -184,8 +186,9 @@ def customer_impact():
 
     timeliness = ["On time", "Late"]
     charts.headline(
-        f"Q3 · On time {on_time_text} / Late {charts.fmt(late_score, 'score')} stars.",
-        f"Average review score, 0–5 stars · {REVIEW_SCOPE}",
+        f"Q3 · Late orders score {charts.fmt(late_score, 'score')} stars "
+        f"against {on_time_text} on time.",
+        "Average review score, 0–5 stars.",
     )
     charts.show(charts.ordered_bar(
         pd.DataFrame({"group": timeliness, "score": [on_time_score, late_score]}),
@@ -193,9 +196,9 @@ def customer_impact():
         colors={"Late": charts.ACCENT},
     ))
     charts.headline(
-        f"Q4 · On time {charts.fmt(on_time_one_star, 'percent')} / "
-        f"Late {charts.fmt(late_one_star, 'percent')} 1-star reviews.",
-        f"Share of reviewed orders whose latest review is 1 star · {REVIEW_SCOPE}",
+        f"Q4 · {charts.fmt(late_one_star, 'percent')} of late orders get a 1-star "
+        f"review, against {charts.fmt(on_time_one_star, 'percent')} on time.",
+        "Share of reviewed orders whose latest review is 1 star.",
     )
     charts.show(charts.ordered_bar(
         pd.DataFrame({"group": timeliness, "share": [on_time_one_star, late_one_star]}),
@@ -206,15 +209,21 @@ def customer_impact():
     if bands.empty:
         charts.nothing_to_show("lateness bands")
         return
-    first, last = bands.iloc[0], bands.iloc[-1]
+    by_band = bands.set_index("band")["avg_review_score"]
+    if {"On time", "8+ days late"} <= set(by_band.index):
+        q5_takeaway = (
+            f"Q5 · Review scores change from {charts.fmt(by_band['On time'], 'score')} "
+            f"to {charts.fmt(by_band['8+ days late'], 'score')} as lateness grows."
+        )
+    else:
+        q5_takeaway = "Q5 · Review scores by how late the order arrived."
     charts.headline(
-        f"Q5 · Review scores change from {charts.fmt(first['avg_review_score'], 'score')} "
-        f"to {charts.fmt(last['avg_review_score'], 'score')} as lateness grows.",
-        f"Average review score by days past the promised date, 0–5 stars · {REVIEW_SCOPE}",
+        q5_takeaway,
+        "Average review score by days past the promised date, 0–5 stars.",
     )
     charts.show(charts.ordered_bar(
         bands, "band", "avg_review_score", "score", maximum=5, height=400,
-        colors={"8+ days late": charts.ACCENT},
+        colors={band: charts.ACCENT for band in LATE_BANDS},
     ))
 
 
