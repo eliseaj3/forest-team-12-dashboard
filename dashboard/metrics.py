@@ -31,7 +31,6 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
     return read_sql(engine, "SELECT display_name, description, granularity FROM meta.about")
 
 
-
 def late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
     """Late share of delivered orders (Q1), for all states or one customer state.
 
