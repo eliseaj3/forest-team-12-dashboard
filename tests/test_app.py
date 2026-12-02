@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 from statistics import median, quantiles
-import pandas as pd
 
+import pandas as pd
 import pytest
 import streamlit as st
 from sqlalchemy import text
@@ -586,3 +586,64 @@ def test_ac12_screen4_headline_shows(screen4):
     assert content and content[0].value == SCREEN4_TAKEAWAY, (
         "The takeaway must precede Screen 4's figures and question headings"
     )
+
+
+# ---------------------------------------------------------------------------
+# Issue #23, added after Elise's review of PR #44 (approved by Joe Viscione):
+# the state filter on Screen 4's main chart (AC-13 São Paulo, AC-14 thin months).
+
+INDEPENDENT_STATE_MONTHLY = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS delivered,
+           SUM(CASE WHEN delivered_at::date > estimated_delivery_date
+                    THEN 1 ELSE 0 END) AS late
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+      AND customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+    GROUP BY yr, mo
+"""
+
+
+def test_ac13_screen4_sao_paulo_reconciles(screen4, engine):
+    """With São Paulo chosen, every month, the normal line and the highlights agree with independent SQL."""
+    with engine.connect() as connection:
+        rows = connection.execute(text(INDEPENDENT_STATE_MONTHLY), {"state": "SP"}).all()
+    shares = {f"{yr}-{mo:02d}": late / delivered for yr, mo, delivered, late in rows}
+    _state_filter(screen4).set_value("São Paulo").run()
+    assert not screen4.exception
+    q8 = _q8(screen4)
+    assert q8["months"] == WINDOW
+    for month in WINDOW:
+        assert round(q8["shares"][month], 6) == round(shares[month], 6), month
+    normal = median(shares.values())
+    assert {f"{value:.2%}" for value in q8["normal"]} == {f"{normal:.2%}"} == {"3.26%"}
+    assert q8["highlighted"] == sorted(_worst_three(shares))
+    assert any(c.value.startswith("São Paulo · ") for c in screen4.sidebar.caption)
+
+
+def test_ac14_screen4_ceara_thin_months_shows(screen4):
+    """Ceará: Jan–Mar 2024 show "too few orders" with no value; normal 4.76%; highlights 50.5%, 39.3%, 26.2%."""
+    _state_filter(screen4).set_value("Ceará").run()
+    assert not screen4.exception
+    q8 = _q8(screen4)
+    assert [q8["shares"][m] for m in ("2024-01", "2024-02", "2024-03")] == [None, None, None]
+    assert {f"{value:.2%}" for value in q8["normal"]} == {"4.76%"}
+    assert q8["highlighted"] == ["2024-11", "2025-02", "2025-03"]
+    assert _metric(screen4, "March 2025") == "50.5%"
+    assert _metric(screen4, "February 2025") == "39.3%"
+    assert _metric(screen4, "November 2024") == "26.2%"
+    text_shown = _main_text(screen4)
+    assert "Too few orders" in text_shown and "Jan 2024, Feb 2024, Mar 2024" in text_shown
+    assert any("17 of 20" in c.value for c in screen4.sidebar.caption)
+
+
+def test_ac14_screen4_sergipe_note_shows(screen4):
+    """Sergipe (no month at 30+ delivered orders): a short note in place of the charts."""
+    _state_filter(screen4).set_value("Sergipe").run()
+    assert not screen4.exception
+    assert screen4.main.get("plotly_chart") == [] or len(screen4.main.get("plotly_chart")) == 0
+    assert len(screen4.metric) == 0
+    headlines = [element.value for element in screen4.main.get("subheader")]
+    assert headlines and headlines[0] == "Sergipe has too few orders for a monthly view."

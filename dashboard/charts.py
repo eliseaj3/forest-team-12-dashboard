@@ -226,19 +226,20 @@ def monthly_lines(
             text="Jan–Mar 2024:<br>not enough history", font={"size": 11, "color": TEXT},
             bgcolor="white",
         )
-    # A thin month has no value, so it is a grey band, not a point on the axis
-    # (a dot at 0 would read as "0% late").
+    # A thin month has no value, so it is a grey band over its calendar month,
+    # not a point on the axis (a dot at 0 would read as "0% late").
     for month in too_few_orders or []:
-        middle = pd.Timestamp(month)
+        start = pd.Timestamp(month)
         fig.add_vrect(
-            x0=middle - pd.Timedelta(days=14), x1=middle + pd.Timedelta(days=14),
+            x0=start, x1=start + pd.offsets.MonthBegin(1),
             fillcolor=NEUTRAL, opacity=0.45, layer="below", line_width=0,
         )
     if too_few_orders:
+        # One label, along the bottom edge, so it never covers the line.
         fig.add_annotation(
-            x=pd.Timestamp(min(too_few_orders)), y=.92, yref="paper",
-            xanchor="left", showarrow=False, text="Too few orders",
-            font={"size": 11, "color": TEXT}, bgcolor="white",
+            x=pd.Timestamp(min(too_few_orders)), y=.02, yref="paper",
+            xanchor="left", yanchor="bottom", showarrow=False, text="Too few orders",
+            font={"size": 11, "color": TEXT},
         )
     if reference is not None:
         position, caption = reference

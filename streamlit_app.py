@@ -269,11 +269,6 @@ def load_monthly(state=None):
     return metrics.monthly_late_share(db.get_engine(), state=state)
 
 
-@st.cache_data(ttl=600)
-def load_normal_month(state=None):
-    return metrics.normal_month_late_share(db.get_engine(), state=state)
-
-
 MONTHLY_PERIOD = "Jan 2024–Aug 2025"
 MONTHLY_SCOPE = (
     f"{MONTHLY_PERIOD} · 20 full order months · delivered orders, by the month "
@@ -283,14 +278,25 @@ MONTHLY_SCOPE = (
 
 def seasonal_planning(state=None, place="All states"):
     """Screen 4. `state` (a state code) and `place` (its name) come from the
-    state filter once it reaches this screen; the default is all states."""
+    sidebar's state filter; the default is all states."""
     st.title("Seasonal Planning")
+    monthly = load_monthly(state)
+    # The normal month is the median of the months with enough orders (spec
+    # Q8, AC-14), taken from the rows already loaded: one query per visit.
+    normal_pct = (
+        monthly.loc[~monthly["thin"], "late_share_pct"].median()
+        if not monthly.empty else float("nan")
+    )
+    # 2: say how many of the 20 months have enough orders to chart.
+    charted = int((~monthly["thin"]).sum()) if not monthly.empty else 0
+    months_text = (
+        "20 full order months" if charted == 20
+        else f"{charted} of 20 order months with enough orders"
+    )
     st.sidebar.caption(
-        f"{place} · {MONTHLY_PERIOD}: 20 full order months. "
+        f"{place} · {MONTHLY_PERIOD}: {months_text}. "
         "These are historical orders, not current performance."
     )
-    monthly = load_monthly(state)
-    normal_pct = load_normal_month(state).iloc[0]["normal_month_pct"]
     if monthly.empty or pd.isna(normal_pct):
         # AC-14: a short note in place of the charts, as the screen's headline.
         charts.headline(
@@ -372,6 +378,6 @@ elif screen == "Customer Impact":
     )
     customer_impact(state, place)
 elif screen == "Seasonal Planning":
-    seasonal_planning()
+    seasonal_planning(state, place)
 else:
     placeholder(screen)
