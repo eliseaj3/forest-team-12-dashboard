@@ -30,3 +30,16 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """What this database is, in one row. Every course database has it."""
     return read_sql(engine, "SELECT display_name, description, granularity FROM meta.about")
 
+
+
+def late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Late share of delivered orders (Q1), for all states or one customer state.
+
+    Delivered order: status 'delivered' with a delivery date. Late: delivered
+    after the estimated delivery date (by calendar day). `state` is a customer
+    state code such as 'SP'; None means all states. It is passed to the query
+    as a parameter.
+
+    Returns one row: late_orders, delivered_orders, late_share_pct (0-100).
+    """
+    raise NotImplementedError("Issue #12")
