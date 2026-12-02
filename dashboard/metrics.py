@@ -130,7 +130,8 @@ def review_score(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Data
     is passed to the query as a parameter.
 
     Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
-    avg_review_score (1-5).
+    avg_review_score (1-5). A group with no reviewed orders has no row (an
+    unknown state returns no rows); the screen then shows a short note.
     """
     sql = REVIEWED_ORDERS + """
         SELECT
@@ -153,7 +154,9 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
     the query as a parameter.
 
     Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
-    one_star_orders, one_star_share_pct (0-100).
+    one_star_orders, one_star_share_pct (0-100). A group with no reviewed
+    orders has no row (an unknown state returns no rows); the screen then
+    shows a short note.
     """
     sql = REVIEWED_ORDERS + """
         SELECT
