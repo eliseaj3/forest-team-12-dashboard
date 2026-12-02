@@ -206,6 +206,107 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     return frame.drop(columns="band_index")
 
 
+THIN_MONTH_BELOW = 30  # a month with fewer delivered orders than this is thin
+HIGHLIGHTED_MONTHS = 3
+
+
+def _monthly_counts(engine: sqlalchemy.Engine, state: str | None) -> pd.DataFrame:
+    """Delivered and late orders for each of the 20 analysis months, with the thin rule.
+
+    The month list comes from generate_series, so a month with no orders in
+    the chosen state still gets a row (0 orders, thin). Same delivered-order
+    filter and state handling as late_share.
+    """
+    # Analysis window, Jan 2024 to Aug 2025: the month list runs to the first
+    # of August; the order filter stops before 1 September so all of August counts.
+    sql = """
+        WITH months AS (
+            SELECT generate_series(DATE '2024-01-01', DATE '2025-08-01', INTERVAL '1 month')::date AS month
+        ),
+        delivered AS (
+            SELECT date_trunc('month', o.ordered_at)::date AS month,
+                   o.delivered_at::date > o.estimated_delivery_date AS is_late
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.status = 'delivered'
+              AND o.delivered_at IS NOT NULL
+              AND o.ordered_at >= DATE '2024-01-01'
+              AND o.ordered_at < DATE '2025-09-01'
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+        )
+        SELECT m.month,
+               COUNT(d.month) AS delivered_orders,
+               COUNT(*) FILTER (WHERE d.is_late) AS late_orders
+        FROM months AS m
+        LEFT JOIN delivered AS d ON d.month = m.month
+        GROUP BY m.month
+        ORDER BY m.month
+    """
+    frame = read_sql(engine, sql, {"state": state})
+    frame["month"] = pd.to_datetime(frame["month"])
+    frame["thin"] = frame["delivered_orders"] < THIN_MONTH_BELOW
+    # Thin months get no share (NaN): the screen shows "too few orders".
+    share = 100.0 * frame["late_orders"] / frame["delivered_orders"]
+    frame["late_share_pct"] = share.where(~frame["thin"])
+    return frame
+
+
+def _median_full_month(frame: pd.DataFrame) -> float:
+    """Median late share over the non-thin months; NaN when every month is thin."""
+    return float(frame["late_share_pct"].median())  # median skips NaN
+
+
+def monthly_late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Late share per order month (Q8), with each month's gap to the normal month.
+
+    Analysis window: orders placed 2024-01-01 to 2025-08-31, the 20 full
+    months. Delivered order and late as in late_share; order month is the
+    calendar month of ordered_at. `state` is a customer state code such as
+    'SP'; None means all states. It is passed to the query as a parameter.
+
+    A thin month has fewer than 30 delivered orders (only possible with a
+    state chosen): it has no late share, no gap, and is never highlighted.
+    The normal month is the median of the non-thin months' late shares (see
+    normal_month_late_share). The three highlighted months are the non-thin
+    months with the highest unrounded late shares, ties by month ascending
+    (fewer than three when fewer months are non-thin).
+
+    Returns exactly 20 rows, in month order: month (first day of the month),
+    delivered_orders, late_orders, thin (bool), late_share_pct (0-100; NaN
+    when thin), gap_pp (late_share_pct minus the normal month, in percentage
+    points; NaN when thin), highlighted (bool).
+    """
+    frame = _monthly_counts(engine, state)
+    frame["gap_pp"] = frame["late_share_pct"] - _median_full_month(frame)
+    # Highest share first, earlier month first on a tie; thin months have no
+    # share, so dropna keeps them out of the running.
+    worst = (
+        frame.dropna(subset=["late_share_pct"])
+        .sort_values(["late_share_pct", "month"], ascending=[False, True])
+        .head(HIGHLIGHTED_MONTHS)
+    )
+    frame["highlighted"] = frame.index.isin(worst.index)
+    return frame
+
+
+def normal_month_late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """The normal month (Q8): median of the monthly late shares, as a reference line.
+
+    Same months, orders and thin-month rule as monthly_late_share; thin
+    months are left out of the median. `state` is a customer state code such
+    as 'SP'; None means all states. It is passed to the query as a parameter.
+
+    Returns one row: months_counted (non-thin months, 0-20), normal_month_pct
+    (0-100; NaN when no month has 30 or more delivered orders, and the
+    screen then shows a short note in place of its charts).
+    """
+    frame = _monthly_counts(engine, state)
+    return pd.DataFrame(
+        {
+            "months_counted": [int((~frame["thin"]).sum())],
+            "normal_month_pct": [_median_full_month(frame)],
+        }
+    )
 # The database holds only two-letter state codes (customers.state), so the
 # full names shown on screen come from this table of Brazil's 27 states.
 STATE_NAMES = {
