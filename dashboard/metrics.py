@@ -206,6 +206,38 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     return frame.drop(columns="band_index")
 
 
+# The database holds only two-letter state codes (customers.state), so the
+# full names shown on screen come from this table of Brazil's 27 states.
+STATE_NAMES = {
+    "AC": "Acre", "AL": "Alagoas", "AM": "Amazonas", "AP": "Amapá",
+    "BA": "Bahia", "CE": "Ceará", "DF": "Distrito Federal", "ES": "Espírito Santo",
+    "GO": "Goiás", "MA": "Maranhão", "MG": "Minas Gerais", "MS": "Mato Grosso do Sul",
+    "MT": "Mato Grosso", "PA": "Pará", "PB": "Paraíba", "PE": "Pernambuco",
+    "PI": "Piauí", "PR": "Paraná", "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte",
+    "RO": "Rondônia", "RR": "Roraima", "RS": "Rio Grande do Sul", "SC": "Santa Catarina",
+    "SE": "Sergipe", "SP": "São Paulo", "TO": "Tocantins",
+}
+
+# Delivered and late orders per customer state; the rankings add their own
+# filter, order and limit. Ties break on the state code so the top five is stable.
+STATE_COUNTS = """
+    SELECT
+        c.state,
+        COUNT(*) AS delivered_orders,
+        COUNT(*) FILTER (WHERE o.delivered_at::date > o.estimated_delivery_date) AS late_orders
+    FROM orders AS o
+    JOIN customers AS c ON c.customer_id = o.customer_id
+    WHERE o.status = 'delivered'
+      AND o.delivered_at IS NOT NULL
+    GROUP BY c.state
+"""
+
+
+def _with_state_names(frame: pd.DataFrame) -> pd.DataFrame:
+    frame.insert(1, "state_name", frame["state"].map(STATE_NAMES))
+    return frame
+
+
 def state_late_share(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """The five customer states with the highest late share (Q6).
 
@@ -218,7 +250,15 @@ def state_late_share(engine: sqlalchemy.Engine) -> pd.DataFrame:
     state_name (full name such as 'Alagoas'), delivered_orders, late_orders,
     late_share_pct (0-100).
     """
-    raise NotImplementedError("Issue #16")
+    sql = f"""
+        SELECT state, delivered_orders, late_orders,
+               100.0 * late_orders / delivered_orders AS late_share_pct
+        FROM ({STATE_COUNTS}) AS per_state
+        WHERE delivered_orders >= 300
+        ORDER BY late_share_pct DESC, state
+        LIMIT 5
+    """
+    return _with_state_names(read_sql(engine, sql))
 
 
 def state_late_count(engine: sqlalchemy.Engine) -> pd.DataFrame:
@@ -231,4 +271,10 @@ def state_late_count(engine: sqlalchemy.Engine) -> pd.DataFrame:
     Returns five rows, most late orders first: state (code such as 'SP'),
     state_name (full name such as 'São Paulo'), late_orders.
     """
-    raise NotImplementedError("Issue #16")
+    sql = f"""
+        SELECT state, late_orders
+        FROM ({STATE_COUNTS}) AS per_state
+        ORDER BY late_orders DESC, state
+        LIMIT 5
+    """
+    return _with_state_names(read_sql(engine, sql))
