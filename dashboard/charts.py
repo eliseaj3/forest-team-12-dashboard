@@ -186,11 +186,14 @@ def monthly_lines(
     focus_months: list[str] | None = None,
     height: int = 330,
     insufficient_history: bool = False,
+    too_few_orders: list | None = None,
 ) -> go.Figure:
     """Historical monthly lines on one fixed timeline, with launch/focus labels.
 
     Each series provides a column, label, color, and optional dash. Missing
     values remain gaps: Q9's comparison intentionally starts in April 2024.
+    too_few_orders: months with no value because they hold too few orders
+    (spec AC-14); each is marked in grey on the baseline, labelled as such.
     """
     data = df.sort_values("month")
     fig = go.Figure()
@@ -223,6 +226,12 @@ def monthly_lines(
             text="Jan–Mar 2024:<br>not enough history", font={"size": 11, "color": TEXT},
             bgcolor="white",
         )
+    if too_few_orders:
+        fig.add_trace(go.Scatter(
+            x=list(too_few_orders), y=[0] * len(too_few_orders), name="Too few orders",
+            mode="markers", marker={"color": NEUTRAL, "size": 9},
+            hovertemplate="%{x|%b %Y}: too few orders<extra></extra>",
+        ))
     if reference is not None:
         position, caption = reference
         fig.add_trace(go.Scatter(
