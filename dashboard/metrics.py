@@ -204,3 +204,94 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     frame = read_sql(engine, sql, {"state": state})
     frame.insert(0, "band", [LATENESS_BANDS[i] for i in frame["band_index"]])
     return frame.drop(columns="band_index")
+
+
+THIN_MONTH_ORDERS = 30  # AC-14: a state-month with fewer delivered orders is thin
+
+
+def volume_change(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Orders placed per month and the change vs the previous 3 months (Q9).
+
+    One row per order month, January 2024 to August 2025 (20 rows, oldest
+    first, a month with no orders still listed with 0): month (first day of
+    the month), orders_placed (all orders, any status), delivered_orders
+    (status 'delivered' with a delivery date), volume_change_pct, note.
+
+    volume_change_pct = (orders placed in the month / average orders placed
+    in the 3 prior months - 1) x 100. It is empty (NaN) when the month has no
+    value:
+    - January-March 2024: the 3 prior months fall outside the window; note
+      "not enough history" (AC-1).
+    - With a state chosen (AC-14): a month with fewer than 30 delivered
+      orders is thin, note "too few orders"; a month whose own or 3 prior
+      months include a thin month has no value either.
+    Otherwise note is empty.
+
+    `state` is a customer state code such as 'SP'; None means all states
+    (no thin months). It is passed to the query as a parameter.
+    """
+    # Every month of the window is listed (generate_series), so a state with no
+    # orders in a month still gets a row with 0. The window functions look back
+    # over the 3 prior months: their average orders placed, and the smallest
+    # delivered count across them and the month itself (for the thin rule).
+    sql = """
+        WITH months AS (
+            SELECT generate_series(DATE '2024-01-01', DATE '2025-08-01',
+                                   INTERVAL '1 month')::date AS month
+        ),
+        counted AS (
+            SELECT
+                date_trunc('month', o.ordered_at)::date AS month,
+                COUNT(*) AS orders_placed,
+                COUNT(*) FILTER (WHERE o.status = 'delivered'
+                                   AND o.delivered_at IS NOT NULL) AS delivered_orders
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.ordered_at >= DATE '2024-01-01'
+              AND o.ordered_at < DATE '2025-09-01'
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+            GROUP BY 1
+        ),
+        filled AS (
+            SELECT
+                m.month,
+                COALESCE(x.orders_placed, 0) AS orders_placed,
+                COALESCE(x.delivered_orders, 0) AS delivered_orders
+            FROM months AS m
+            LEFT JOIN counted AS x ON x.month = m.month
+        ),
+        windowed AS (
+            SELECT
+                *,
+                ROW_NUMBER() OVER w AS month_number,
+                AVG(orders_placed)
+                    OVER (w ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING) AS prior_avg,
+                MIN(delivered_orders)
+                    OVER (w ROWS BETWEEN 3 PRECEDING AND CURRENT ROW) AS min_delivered
+            FROM filled
+            WINDOW w AS (ORDER BY month)
+        ),
+        flagged AS (
+            SELECT
+                *,
+                CAST(:state AS text) IS NOT NULL
+                    AND delivered_orders < :thin AS is_thin,
+                month_number <= 3
+                    OR (CAST(:state AS text) IS NOT NULL AND min_delivered < :thin)
+                    AS no_value
+            FROM windowed
+        )
+        SELECT
+            month,
+            orders_placed,
+            delivered_orders,
+            CASE WHEN NOT no_value
+                 THEN 100.0 * (orders_placed / NULLIF(prior_avg, 0) - 1)
+            END AS volume_change_pct,
+            CASE WHEN is_thin THEN 'too few orders'
+                 WHEN no_value THEN 'not enough history'
+            END AS note
+        FROM flagged
+        ORDER BY month
+    """
+    return read_sql(engine, sql, {"state": state, "thin": THIN_MONTH_ORDERS})

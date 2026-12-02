@@ -11,6 +11,7 @@ from dashboard.metrics import (
     one_star_share,
     review_score,
     score_by_band,
+    volume_change,
 )
 
 # Independent road: count late orders with a CASE inside one pass over orders,
@@ -213,3 +214,108 @@ def test_ac6_score_by_band_shows(engine):
 
 def test_ac13_sao_paulo_score_by_band_reconciles(engine):
     _check_score_by_band(engine, score_by_band(engine, state="SP"), O_IN_SAO_PAULO)
+
+
+# Independent road for monthly volume (#18): group orders by EXTRACT(YEAR/MONTH)
+# on the orders table alone (state picked with a subquery, no join), then let
+# pandas work out each month's change vs the previous 3 months and the
+# thin-month rule (AC-14) itself.
+WINDOW_MONTHS = [str(m) for m in pd.period_range("2024-01", "2025-08", freq="M")]
+NOT_ENOUGH_HISTORY = ["2024-01", "2024-02", "2024-03"]
+INDEPENDENT_MONTHLY_ORDERS = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS placed,
+           SUM(CASE WHEN status = 'delivered' AND delivered_at IS NOT NULL
+                    THEN 1 ELSE 0 END) AS delivered
+    FROM orders
+    WHERE ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+"""
+
+
+def _in_state(code: str) -> str:
+    return f" AND customer_id IN (SELECT customer_id FROM customers WHERE state = '{code}')"
+
+
+def _by_month(frame: pd.DataFrame) -> pd.DataFrame:
+    """The function's rows keyed by 'YYYY-MM', after checking all 20 months are there in order."""
+    months = list(pd.to_datetime(frame["month"]).dt.strftime("%Y-%m"))
+    assert months == WINDOW_MONTHS
+    return frame.set_axis(months)
+
+
+def _independent_volume(engine, extra: str = "", thin_rule: bool = False) -> pd.DataFrame:
+    with engine.connect() as conn:
+        raw = pd.read_sql(text(INDEPENDENT_MONTHLY_ORDERS + extra + " GROUP BY yr, mo"), conn)
+    raw.index = [f"{y}-{m:02d}" for y, m in zip(raw["yr"], raw["mo"])]
+    monthly = raw[["placed", "delivered"]].reindex(WINDOW_MONTHS, fill_value=0)
+    change = []
+    for i in range(len(WINDOW_MONTHS)):
+        span = monthly.iloc[max(i - 3, 0): i + 1]
+        if i < 3 or (thin_rule and (span["delivered"] < 30).any()):
+            change.append(float("nan"))
+        else:
+            prior = monthly["placed"].iloc[i - 3: i].mean()
+            change.append((monthly["placed"].iloc[i] / prior - 1) * 100)
+    monthly["change"] = change
+    return monthly
+
+
+def _check_volume(engine, frame: pd.DataFrame, extra: str = "", thin_rule: bool = False) -> None:
+    rows = _by_month(frame)
+    independent = _independent_volume(engine, extra, thin_rule)
+    assert list(rows["orders_placed"].astype(int)) == list(independent["placed"].astype(int))
+    assert list(rows["delivered_orders"].astype(int)) == list(independent["delivered"].astype(int))
+    for month in WINDOW_MONTHS:
+        ours, theirs = rows.at[month, "volume_change_pct"], independent.at[month, "change"]
+        if pd.isna(theirs):
+            assert pd.isna(ours), f"{month} should have no value"
+        else:
+            assert round(float(ours), 4) == round(float(theirs), 4), month
+
+
+def test_ac1_volume_history_reconciles(engine):
+    rows = _by_month(volume_change(engine))
+    independent = _independent_volume(engine)
+    assert list(rows["orders_placed"].astype(int)) == list(independent["placed"].astype(int))
+
+
+def test_ac1_volume_history_shows(engine):
+    rows = _by_month(volume_change(engine))
+    for month in NOT_ENOUGH_HISTORY:
+        assert pd.isna(rows.at[month, "volume_change_pct"])
+        assert rows.at[month, "note"] == "not enough history"
+    assert round(float(rows.at["2024-04", "volume_change_pct"])) == 37
+    assert round(float(rows.at["2024-11", "volume_change_pct"])) == 71
+
+
+def test_ac10_volume_change_reconciles(engine):
+    _check_volume(engine, volume_change(engine))
+
+
+def test_ac10_volume_change_shows(engine):
+    rows = _by_month(volume_change(engine))
+    assert round(float(rows.at["2024-11", "volume_change_pct"])) == 71
+    assert round(float(rows.at["2025-02", "volume_change_pct"])) == -1
+    assert round(float(rows.at["2025-03", "volume_change_pct"])) == 10
+
+
+def test_ac13_sao_paulo_volume_change_reconciles(engine):
+    _check_volume(engine, volume_change(engine, state="SP"), IN_SAO_PAULO, thin_rule=True)
+
+
+def test_ac14_ceara_volume_change_thin_months(engine):
+    frame = volume_change(engine, state="CE")
+    _check_volume(engine, frame, _in_state("CE"), thin_rule=True)
+    rows = _by_month(frame)
+    assert list(rows.loc[NOT_ENOUGH_HISTORY, "delivered_orders"].astype(int)) == [8, 13, 26]
+    assert list(rows.loc[NOT_ENOUGH_HISTORY, "note"]) == ["too few orders"] * 3
+    assert rows.loc["2024-01":"2024-06", "volume_change_pct"].isna().all()
+    assert round(float(rows.at["2024-07", "volume_change_pct"])) == 5
+
+
+def test_ac14_sergipe_volume_change_no_months(engine):
+    rows = _by_month(volume_change(engine, state="SE"))
+    assert (rows["delivered_orders"] < 30).all()
+    assert rows["volume_change_pct"].isna().all()
+    assert (rows["note"] == "too few orders").all()
