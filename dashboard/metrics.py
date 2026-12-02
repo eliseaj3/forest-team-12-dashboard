@@ -204,3 +204,40 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     frame = read_sql(engine, sql, {"state": state})
     frame.insert(0, "band", [LATENESS_BANDS[i] for i in frame["band_index"]])
     return frame.drop(columns="band_index")
+
+
+def monthly_late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Late share per order month (Q8), with each month's gap to the normal month.
+
+    Analysis window: orders placed 2024-01-01 to 2025-08-31, the 20 full
+    months. Delivered order and late as in late_share; order month is the
+    calendar month of ordered_at. `state` is a customer state code such as
+    'SP'; None means all states. It is passed to the query as a parameter.
+
+    A thin month has fewer than 30 delivered orders (only possible with a
+    state chosen): it has no late share, no gap, and is never highlighted.
+    The normal month is the median of the non-thin months' late shares (see
+    normal_month_late_share). The three highlighted months are the non-thin
+    months with the highest unrounded late shares, ties by month ascending
+    (fewer than three when fewer months are non-thin).
+
+    Returns exactly 20 rows, in month order: month (first day of the month),
+    delivered_orders, late_orders, thin (bool), late_share_pct (0-100; NaN
+    when thin), gap_pp (late_share_pct minus the normal month, in percentage
+    points; NaN when thin), highlighted (bool).
+    """
+    raise NotImplementedError("Issue #17")
+
+
+def normal_month_late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """The normal month (Q8): median of the monthly late shares, as a reference line.
+
+    Same months, orders and thin-month rule as monthly_late_share; thin
+    months are left out of the median. `state` is a customer state code such
+    as 'SP'; None means all states. It is passed to the query as a parameter.
+
+    Returns one row: months_counted (non-thin months, 0-20), normal_month_pct
+    (0-100; NaN when no month has 30 or more delivered orders, and the
+    screen then shows a short note in place of its charts).
+    """
+    raise NotImplementedError("Issue #17")
