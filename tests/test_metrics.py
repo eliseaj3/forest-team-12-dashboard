@@ -11,6 +11,8 @@ from dashboard.metrics import (
     one_star_share,
     review_score,
     score_by_band,
+    state_late_count,
+    state_late_share,
     volume_change,
 )
 
@@ -214,6 +216,71 @@ def test_ac6_score_by_band_shows(engine):
 
 def test_ac13_sao_paulo_score_by_band_reconciles(engine):
     _check_score_by_band(engine, score_by_band(engine, state="SP"), O_IN_SAO_PAULO)
+
+
+# Independent road for the state rankings: find each order's state with a
+# correlated subquery instead of a join, count late orders with SUM(CASE)
+# instead of FILTER, and let the database rank and cut to five itself.
+INDEPENDENT_STATES = """
+    SELECT
+        state,
+        COUNT(*) AS delivered_orders,
+        SUM(CASE WHEN delivered_at::date > estimated_delivery_date THEN 1 ELSE 0 END) AS late_orders
+    FROM (
+        SELECT
+            (SELECT c.state FROM customers AS c WHERE c.customer_id = o.customer_id) AS state,
+            o.delivered_at,
+            o.estimated_delivery_date
+        FROM orders AS o
+        WHERE o.status = 'delivered' AND o.delivered_at IS NOT NULL
+    ) AS per_order
+    GROUP BY state
+"""
+
+
+def _independent_states(engine, ranking: str) -> pd.DataFrame:
+    with engine.connect() as conn:
+        return pd.read_sql(text(INDEPENDENT_STATES + ranking), conn)
+
+
+def test_ac7_state_late_share_reconciles(engine):
+    frame = state_late_share(engine)
+    independent = _independent_states(
+        engine,
+        " HAVING COUNT(*) >= 300 ORDER BY 1.0 * SUM(CASE WHEN delivered_at::date"
+        " > estimated_delivery_date THEN 1 ELSE 0 END) / COUNT(*) DESC LIMIT 5",
+    )
+    assert list(frame["state"]) == list(independent["state"])
+    assert [int(x) for x in frame["delivered_orders"]] == [int(x) for x in independent["delivered_orders"]]
+    assert [int(x) for x in frame["late_orders"]] == [int(x) for x in independent["late_orders"]]
+    expected = 100 * independent["late_orders"] / independent["delivered_orders"]
+    assert [round(float(x), 4) for x in frame["late_share_pct"]] == [round(float(x), 4) for x in expected]
+    assert (frame["delivered_orders"] >= 300).all()
+
+
+def test_ac7_state_late_share_shows(engine):
+    frame = state_late_share(engine)
+    assert list(frame["state_name"]) == ["Alagoas", "Maranhão", "Sergipe", "Piauí", "Ceará"]
+    assert [round(float(x), 1) for x in frame["late_share_pct"]] == [21.4, 17.4, 15.2, 13.9, 13.8]
+
+
+def test_ac8_state_late_count_reconciles(engine):
+    frame = state_late_count(engine)
+    independent = _independent_states(
+        engine,
+        " ORDER BY SUM(CASE WHEN delivered_at::date > estimated_delivery_date"
+        " THEN 1 ELSE 0 END) DESC LIMIT 5",
+    )
+    assert list(frame["state"]) == list(independent["state"])
+    assert [int(x) for x in frame["late_orders"]] == [int(x) for x in independent["late_orders"]]
+
+
+def test_ac8_state_late_count_shows(engine):
+    frame = state_late_count(engine)
+    assert list(frame["state_name"]) == [
+        "São Paulo", "Rio de Janeiro", "Minas Gerais", "Bahia", "Rio Grande do Sul",
+    ]
+    assert [int(x) for x in frame["late_orders"]] == [1820, 1495, 519, 396, 325]
 
 
 # Independent road for monthly volume (#18): group orders by EXTRACT(YEAR/MONTH)
