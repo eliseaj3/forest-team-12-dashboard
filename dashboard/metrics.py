@@ -59,3 +59,17 @@ def late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFr
         FROM delivered
     """
     return read_sql(engine, sql, {"state": state})
+
+
+def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """How late a late order is (Q2): median and 90th percentile of days late.
+
+    Over delivered orders that are late (status 'delivered', a delivery date,
+    delivered after the estimated delivery date by calendar day). Days late =
+    delivery date minus estimated delivery date. `state` is a customer state
+    code such as 'SP'; None means all states. It is passed to the query as a
+    parameter.
+
+    Returns one row: late_orders, median_days_late, p90_days_late.
+    """
+    raise NotImplementedError("Issue #13")
