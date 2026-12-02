@@ -109,6 +109,7 @@ REVIEWED_ORDERS = """
             o.delivered_at::date > o.estimated_delivery_date AS is_late,
             CASE WHEN o.delivered_at::date > o.estimated_delivery_date
                  THEN 'Late' ELSE 'On time' END AS timeliness,
+            o.delivered_at::date - o.estimated_delivery_date AS days_late,
             lr.score
         FROM orders AS o
         JOIN latest_review AS lr ON lr.order_id = o.order_id
@@ -185,4 +186,20 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     Returns one row per band, in LATENESS_BANDS order: band, reviewed_orders,
     avg_review_score (1-5). A band with no reviewed orders has no row.
     """
-    raise NotImplementedError("Issue #15")
+    # The query numbers the bands 0-3 (their place in LATENESS_BANDS); the
+    # labels come from LATENESS_BANDS so the screen and the query cannot drift.
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            CASE WHEN days_late <= 0 THEN 0
+                 WHEN days_late <= 3 THEN 1
+                 WHEN days_late <= 7 THEN 2
+                 ELSE 3 END AS band_index,
+            COUNT(*) AS reviewed_orders,
+            AVG(score) AS avg_review_score
+        FROM reviewed
+        GROUP BY band_index
+        ORDER BY band_index
+    """
+    frame = read_sql(engine, sql, {"state": state})
+    frame.insert(0, "band", [LATENESS_BANDS[i] for i in frame["band_index"]])
+    return frame.drop(columns="band_index")
