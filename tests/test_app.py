@@ -144,6 +144,101 @@ def test_ac12_screen1_headline_shows(app):
 
 
 # ---------------------------------------------------------------------------
+# Issue #25: the customer-state filter on screen 1.
+
+ALL_STATES = "All states"
+STATE_FILTER = "Customer state"
+
+# Independent road for the list: for each state, count its delivered orders
+# with a scalar subquery on orders (the production list groups after a join).
+INDEPENDENT_ELIGIBLE_STATES = """
+    SELECT s.state
+    FROM (SELECT DISTINCT state FROM customers) AS s
+    WHERE (
+        SELECT COUNT(*) FROM orders AS o
+        WHERE o.status = 'delivered' AND o.delivered_at IS NOT NULL
+          AND o.customer_id IN (SELECT customer_id FROM customers WHERE state = s.state)
+    ) >= 300
+"""
+
+# Independent road for a state's figures: the state's customers come from a
+# subquery instead of a join.
+INDEPENDENT_STATE_COUNTS = """
+    SELECT
+        SUM(CASE WHEN delivered_at::date - estimated_delivery_date > 0
+                 THEN 1 ELSE 0 END) AS late_orders,
+        COUNT(*) AS delivered_orders
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+"""
+INDEPENDENT_STATE_DELAYS = """
+    SELECT delivered_at::date - estimated_delivery_date AS days_late
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND delivered_at::date - estimated_delivery_date > 0
+      AND customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+"""
+
+
+def _state_filter(app):
+    boxes = [box for box in app.sidebar.selectbox if box.label == STATE_FILTER]
+    assert len(boxes) == 1, f"The sidebar must have one {STATE_FILTER!r} filter"
+    return boxes[0]
+
+
+def test_ac13_state_list_reconciles(app, engine):
+    """The filter offers exactly the states that have 300+ delivered orders."""
+    from dashboard.metrics import eligible_states
+
+    with engine.connect() as connection:
+        codes = set(connection.execute(text(INDEPENDENT_ELIGIBLE_STATES)).scalars())
+    listed = eligible_states(engine)
+    assert set(listed["state"]) == codes
+    assert _state_filter(app).options == [ALL_STATES] + list(listed["state_name"])
+
+
+def test_ac13_state_list_shows(app):
+    """Camila sees All states first, then 21 full state names, A to Z."""
+    options = _state_filter(app).options
+    assert options[0] == ALL_STATES
+    names = options[1:]
+    assert len(names) == 21
+    assert names == sorted(names)
+    assert "São Paulo" in names and "SP" not in names
+    assert _state_filter(app).value == ALL_STATES
+
+
+def test_ac13_screen1_reconciles(app, engine):
+    """With São Paulo chosen, screen 1 agrees with independent SQL for SP."""
+    with engine.connect() as connection:
+        late, delivered = connection.execute(
+            text(INDEPENDENT_STATE_COUNTS), {"state": "SP"}
+        ).one()
+        delays = list(
+            connection.execute(text(INDEPENDENT_STATE_DELAYS), {"state": "SP"}).scalars()
+        )
+    _state_filter(app).set_value("São Paulo").run()
+    assert not app.exception
+    assert _metric(app, "Late share") == f"{100 * late / delivered:.2f}%"
+    assert f"{late:,} of {delivered:,}" in _main_text(app)
+    assert _metric(app, "Median days late") == f"{median(delays):g} days"
+    p90 = quantiles(delays, n=10, method="inclusive")[8]
+    assert _metric(app, "90th-percentile days late") == f"{p90:g} days"
+
+
+def test_ac13_screen1_shows(app):
+    """São Paulo shows 4.49% late (1,820 of 40,494), median 5 and 90th percentile 17."""
+    _state_filter(app).set_value("São Paulo").run()
+    assert not app.exception
+    assert _metric(app, "Late share") == "4.49%"
+    assert "1,820 of 40,494" in _main_text(app)
+    assert _metric(app, "Median days late") == "5 days"
+    assert _metric(app, "90th-percentile days late") == "17 days"
+    _state_filter(app).set_value(ALL_STATES).run()
+    assert _metric(app, "Late share") == "6.77%"
+
+
 # Issue #21: Screen 2, Customer Impact (AC-4, AC-5, AC-6, AC-12).
 
 SCREEN2 = "Customer Impact"

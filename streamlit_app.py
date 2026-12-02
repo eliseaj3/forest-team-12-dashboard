@@ -25,10 +25,17 @@ SCREEN_ISSUES = {
     "Seasonal Planning": "Issues #23 and #24",
 }
 FULL_PERIOD = "4 Sep 2023–17 Oct 2025"
-SCOPE = (
-    f"Historical database results · {FULL_PERIOD} · All states · "
-    "delivered orders with an actual delivery date."
-)
+ALL_STATES = "All states"
+STATE_FILTER = "Customer state"
+# Screens that carry the state filter; State Priorities always shows every state.
+FILTERED_SCREENS = ["Promise Reliability", "Customer Impact", "Seasonal Planning"]
+
+
+def scope_text(place):
+    return (
+        f"Historical database results · {FULL_PERIOD} · {place} · "
+        "delivered orders with an actual delivery date."
+    )
 
 
 # Cached for ten minutes: every viewer shares one answer instead of each
@@ -43,9 +50,37 @@ def load_delays(state=None):
     return metrics.days_late(db.get_engine(), state=state)
 
 
-def promise_reliability():
+@st.cache_data(ttl=600)
+def load_states():
+    return metrics.eligible_states(db.get_engine())
+
+
+def state_filter():
+    """Sidebar dropdown of the eligible states; returns (state code, place label).
+
+    The choice is kept in session state so it survives a visit to a screen
+    that has no filter (a widget forgets its value when it is not drawn).
+    """
+    states = load_states()
+    names = [ALL_STATES] + list(states["state_name"])
+    # A widget's own value is dropped when its screen has no filter, so the
+    # last choice is restored from "chosen_state" when the widget returns.
+    if "state_widget" not in st.session_state:
+        st.session_state["state_widget"] = st.session_state.get("chosen_state", ALL_STATES)
+    if st.session_state["state_widget"] not in names:
+        st.session_state["state_widget"] = ALL_STATES
+    chosen = st.sidebar.selectbox(STATE_FILTER, names, key="state_widget")
+    st.session_state["chosen_state"] = chosen
+    if chosen == ALL_STATES:
+        return None, ALL_STATES
+    code = states.loc[states["state_name"] == chosen, "state"].iloc[0]
+    return code, chosen
+
+
+def promise_reliability(state, place):
+    scope = scope_text(place)
     st.title("Promise Reliability")
-    counts = load_reliability().dropna(
+    counts = load_reliability(state).dropna(
         subset=["delivered_orders", "late_orders", "late_share_pct"]
     )
     if counts.empty:
@@ -61,13 +96,13 @@ def promise_reliability():
     # Metrics return percentages on a 0–100 scale; chart helpers use fractions.
     share = float(counts["late_share_pct"]) / 100
     charts.headline(
-        f"{share:.2%} of delivered orders missed the promised date.", SCOPE,
+        f"{share:.2%} of delivered orders missed the promised date.", scope,
     )
     tiles = [
         {"label": "Late share", "value": share, "kind": "percent_precise",
          "comparison": f"vs {1-share:.2%} on time"},
     ]
-    delays = load_delays().dropna(
+    delays = load_delays(state).dropna(
         subset=["late_orders", "median_days_late", "p90_days_late"]
     )
     has_delays = not delays.empty and int(delays.iloc[0]["late_orders"]) > 0
@@ -86,7 +121,7 @@ def promise_reliability():
     charts.kpi_row(tiles)
     charts.headline(
         f"Q1 · {late:,} of {delivered:,} delivered orders are late.",
-        f"{SCOPE} Arriving on the promised day is on time.",
+        f"{scope} Arriving on the promised day is on time.",
     )
     st.write(
         "Orders without an actual delivery date are excluded because "
@@ -99,7 +134,7 @@ def promise_reliability():
     charts.headline(
         f"Q2 · Median delay is {median_text}; "
         f"the 90th-percentile delay is {p90_text}.",
-        f"{SCOPE} Late orders only; calendar days past the promised date.",
+        f"{scope} Late orders only; calendar days past the promised date.",
     )
     comparison = pd.DataFrame({
         "measure": ["Median delay", "90th-percentile delay"],
@@ -237,12 +272,13 @@ def placeholder(screen):
 
 
 screen = st.sidebar.radio("Navigation", SCREENS, key="screen")
+state, place = state_filter() if screen in FILTERED_SCREENS else (None, ALL_STATES)
 if screen == "Promise Reliability":
     st.sidebar.caption(
-        f"All states · Full historical period: {FULL_PERIOD}. "
+        f"{place} · Full historical period: {FULL_PERIOD}. "
         "These are historical orders, not current performance."
     )
-    promise_reliability()
+    promise_reliability(state, place)
 elif screen == "Customer Impact":
     customer_impact()
 else:
