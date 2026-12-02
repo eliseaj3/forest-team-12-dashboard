@@ -247,12 +247,18 @@ def seasonal_planning(state=None, place="All states"):
     """Screen 4. `state` (a state code) and `place` (its name) come from the
     state filter once it reaches this screen; the default is all states."""
     st.title("Seasonal Planning")
+    st.sidebar.caption(
+        f"{place} · {MONTHLY_PERIOD}: 20 full order months. "
+        "These are historical orders, not current performance."
+    )
     monthly = load_monthly(state)
     normal_pct = load_normal_month(state).iloc[0]["normal_month_pct"]
     if monthly.empty or pd.isna(normal_pct):
-        st.info(
-            f"{place} has no month with 30 or more delivered orders in "
-            f"{MONTHLY_PERIOD}, too few for a monthly late share."
+        # AC-14: a short note in place of the charts, as the screen's headline.
+        charts.headline(
+            f"{place} has too few orders for a monthly view.",
+            f"No month in {MONTHLY_PERIOD} has 30 or more delivered orders, "
+            "so a monthly late share would swing on one or two orders.",
         )
         return
 
@@ -323,10 +329,6 @@ if screen == "Promise Reliability":
 elif screen == "Customer Impact":
     customer_impact()
 elif screen == "Seasonal Planning":
-    st.sidebar.caption(
-        f"All states · {MONTHLY_PERIOD}: 20 full order months. "
-        "These are historical orders, not current performance."
-    )
     seasonal_planning()
 else:
     placeholder(screen)
