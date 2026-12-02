@@ -30,3 +30,32 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """What this database is, in one row. Every course database has it."""
     return read_sql(engine, "SELECT display_name, description, granularity FROM meta.about")
 
+
+def late_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Late share of delivered orders (Q1), for all states or one customer state.
+
+    Delivered order: status 'delivered' with a delivery date. Late: delivered
+    after the estimated delivery date (by calendar day). `state` is a customer
+    state code such as 'SP'; None means all states. It is passed to the query
+    as a parameter.
+
+    Returns one row: late_orders, delivered_orders, late_share_pct (0-100).
+    """
+    # LEFT JOIN keeps every delivered order in the all-states figure, even one
+    # whose customer row is missing. The CAST lets Postgres type a NULL state.
+    sql = """
+        WITH delivered AS (
+            SELECT o.delivered_at::date > o.estimated_delivery_date AS is_late
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.status = 'delivered'
+              AND o.delivered_at IS NOT NULL
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+        )
+        SELECT
+            COUNT(*) FILTER (WHERE is_late) AS late_orders,
+            COUNT(*) AS delivered_orders,
+            100.0 * COUNT(*) FILTER (WHERE is_late) / NULLIF(COUNT(*), 0) AS late_share_pct
+        FROM delivered
+    """
+    return read_sql(engine, sql, {"state": state})
