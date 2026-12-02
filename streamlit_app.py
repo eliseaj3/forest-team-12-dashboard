@@ -174,9 +174,11 @@ def load_score_by_band(state=None):
 BAND_LABELS = {"More than 7 days late": "8+ days late"}
 # "Late" keeps one color on every chart: the accent, as in Q3 and Q4.
 LATE_BANDS = ["1–3 days late", "4–7 days late", "8+ days late"]
+
+
 def review_scope(place):
     return (
-        f"{place} · full historical period ({FULL_PERIOD}) · "
+        f"{place} · Full historical period ({FULL_PERIOD}) · "
         "latest review per delivered order."
     )
 
@@ -203,7 +205,7 @@ def customer_impact(state, place):
         f"Late orders average {charts.fmt(late_score, 'score')} stars "
         f"versus {on_time_text} on time.",
         f"{on_time_reviewed:,} on-time and {late_reviewed:,} late reviewed orders · "
-        f"{review_scope(place)}",
+        + review_scope(place),
     )
     bands = bands.assign(band=bands["band"].replace(BAND_LABELS))
     worst = bands[bands["band"] == "8+ days late"]
@@ -281,6 +283,10 @@ if screen == "Promise Reliability":
     )
     promise_reliability(state, place)
 elif screen == "Customer Impact":
+    st.sidebar.caption(
+        f"{place} · Full historical period: {FULL_PERIOD}. "
+        "Latest review per delivered order."
+    )
     customer_impact(state, place)
 else:
     placeholder(screen)

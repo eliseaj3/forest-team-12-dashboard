@@ -453,3 +453,15 @@ def test_ac13_screen2_keeps_state_between_screens(screen2):
     assert _state_filter(screen2).value == "São Paulo"
     q3, _ = _on_time_vs_late(screen2)
     assert q3 == [("On time", "4.32"), ("Late", "2.55")]
+
+
+def test_ac13_screen2_sidebar_scope_names_the_state(screen2):
+    """The sidebar note under the filter (design.md, screen 2) follows the chosen state."""
+    _state_filter(screen2).set_value("São Paulo").run()
+    assert not screen2.exception
+    notes = [c.value for c in screen2.sidebar.caption]
+    assert any(
+        n.startswith("São Paulo · Full historical period")
+        and "Latest review per delivered order" in n
+        for n in notes
+    )
