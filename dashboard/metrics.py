@@ -488,3 +488,21 @@ def eligible_states(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """
     frame = _with_state_names(read_sql(engine, sql))
     return frame.sort_values("state_name").reset_index(drop=True)
+
+
+def promised_vs_actual_days(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Median promised versus median actual delivery days per order month (Q10).
+
+    Analysis window: orders placed 2024-01-01 to 2025-08-31, the 20 full
+    months. Delivered order as in late_share (status 'delivered' with a
+    delivery date); order month is the calendar month of ordered_at.
+    Promised days = estimated_delivery_date - ordered_at (as a date); actual
+    days = delivered_at (as a date) - ordered_at (as a date). Medians use
+    percentile_cont, as days_late does. `state` is a customer state code such
+    as 'SP'; None means all states. It is passed to the query as a parameter.
+
+    Returns exactly 20 rows, in month order: month (first day of the month),
+    delivered_orders, median_promised_days, median_actual_days. A month with
+    no delivered orders keeps its row with 0 orders and empty (NaN) medians.
+    """
+    raise NotImplementedError("Issue #19")
