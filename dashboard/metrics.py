@@ -72,4 +72,22 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
 
     Returns one row: late_orders, median_days_late, p90_days_late.
     """
-    raise NotImplementedError("Issue #13")
+    # Same delivered-order filter and state handling as late_share. The
+    # percentiles use percentile_cont (linear interpolation between orders).
+    sql = """
+        WITH late AS (
+            SELECT o.delivered_at::date - o.estimated_delivery_date AS days_late
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.status = 'delivered'
+              AND o.delivered_at IS NOT NULL
+              AND o.delivered_at::date > o.estimated_delivery_date
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+        )
+        SELECT
+            COUNT(*) AS late_orders,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY days_late) AS median_days_late,
+            percentile_cont(0.9) WITHIN GROUP (ORDER BY days_late) AS p90_days_late
+        FROM late
+    """
+    return read_sql(engine, sql, {"state": state})
