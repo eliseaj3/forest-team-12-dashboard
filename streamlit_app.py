@@ -21,7 +21,6 @@ SCREENS = [
     "Seasonal Planning",
 ]
 SCREEN_ISSUES = {
-    "Customer Impact": "Issue #21",
     "State Priorities": "Issue #22",
     "Seasonal Planning": "Issues #23 and #24",
 }
@@ -120,6 +119,105 @@ def promise_reliability():
     st.caption("The chart measures days past the promise. It does not set a service target.")
 
 
+@st.cache_data(ttl=600)
+def load_review_score(state=None):
+    return metrics.review_score(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_one_star(state=None):
+    return metrics.one_star_share(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_score_by_band(state=None):
+    return metrics.score_by_band(db.get_engine(), state=state)
+
+
+# design.md labels the last lateness band "8+ days late" (same orders as the
+# spec's "more than 7 days late").
+BAND_LABELS = {"More than 7 days late": "8+ days late"}
+REVIEW_SCOPE = (
+    f"All states · full historical period ({FULL_PERIOD}) · "
+    "latest review per delivered order."
+)
+
+
+def customer_impact():
+    st.title("Customer Impact")
+    scores = load_review_score().set_index("timeliness")
+    one_star = load_one_star().set_index("timeliness")
+    bands = load_score_by_band()
+    if not {"On time", "Late"} <= set(scores.index) or not {"On time", "Late"} <= set(one_star.index):
+        charts.nothing_to_show("reviewed delivered orders")
+        return
+
+    on_time_score = float(scores.at["On time", "avg_review_score"])
+    late_score = float(scores.at["Late", "avg_review_score"])
+    on_time_reviewed = int(scores.at["On time", "reviewed_orders"])
+    late_reviewed = int(scores.at["Late", "reviewed_orders"])
+    # Metrics return percentages on a 0–100 scale; chart helpers use fractions.
+    on_time_one_star = float(one_star.at["On time", "one_star_share_pct"]) / 100
+    late_one_star = float(one_star.at["Late", "one_star_share_pct"]) / 100
+    on_time_text = charts.fmt(on_time_score, "score")
+
+    charts.headline(
+        f"Late orders average {charts.fmt(late_score, 'score')} stars "
+        f"versus {on_time_text} on time.",
+        f"{on_time_reviewed:,} on-time and {late_reviewed:,} late reviewed orders · "
+        f"{REVIEW_SCOPE}",
+    )
+    bands = bands.assign(band=bands["band"].replace(BAND_LABELS))
+    worst = bands[bands["band"] == "8+ days late"]
+    tiles = [
+        {"label": "Late review score", "value": late_score, "kind": "score",
+         "comparison": f"vs {on_time_text} on time"},
+        {"label": "Late 1-star share", "value": late_one_star, "kind": "percent",
+         "comparison": f"vs {charts.fmt(on_time_one_star, 'percent')} on time"},
+    ]
+    if not worst.empty:
+        tiles.append(
+            {"label": "8+ days score", "value": float(worst.iloc[0]["avg_review_score"]),
+             "kind": "score", "comparison": f"vs {on_time_text} on time"}
+        )
+    charts.kpi_row(tiles)
+
+    timeliness = ["On time", "Late"]
+    charts.headline(
+        f"Q3 · On time {on_time_text} / Late {charts.fmt(late_score, 'score')} stars.",
+        f"Average review score, 0–5 stars · {REVIEW_SCOPE}",
+    )
+    charts.show(charts.ordered_bar(
+        pd.DataFrame({"group": timeliness, "score": [on_time_score, late_score]}),
+        "group", "score", "score", maximum=5, height=200,
+        colors={"Late": charts.ACCENT},
+    ))
+    charts.headline(
+        f"Q4 · On time {charts.fmt(on_time_one_star, 'percent')} / "
+        f"Late {charts.fmt(late_one_star, 'percent')} 1-star reviews.",
+        f"Share of reviewed orders whose latest review is 1 star · {REVIEW_SCOPE}",
+    )
+    charts.show(charts.ordered_bar(
+        pd.DataFrame({"group": timeliness, "share": [on_time_one_star, late_one_star]}),
+        "group", "share", "percent", height=200,
+        colors={"Late": charts.ACCENT},
+    ))
+
+    if bands.empty:
+        charts.nothing_to_show("lateness bands")
+        return
+    first, last = bands.iloc[0], bands.iloc[-1]
+    charts.headline(
+        f"Q5 · Review scores change from {charts.fmt(first['avg_review_score'], 'score')} "
+        f"to {charts.fmt(last['avg_review_score'], 'score')} as lateness grows.",
+        f"Average review score by days past the promised date, 0–5 stars · {REVIEW_SCOPE}",
+    )
+    charts.show(charts.ordered_bar(
+        bands, "band", "avg_review_score", "score", maximum=5, height=400,
+        colors={"8+ days late": charts.ACCENT},
+    ))
+
+
 def placeholder(screen):
     """Keep upcoming team work separate from the completed reliability screen."""
     st.title(screen)
@@ -136,5 +234,7 @@ if screen == "Promise Reliability":
         "These are historical orders, not current performance."
     )
     promise_reliability()
+elif screen == "Customer Impact":
+    customer_impact()
 else:
     placeholder(screen)
