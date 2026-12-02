@@ -129,6 +129,7 @@ Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscion
 - **AC-10** (question 9, screen 4): Given the three highlighted months, when screen 4 loads, then the volume change vs the previous 3 months shows November 2024 +71%, February 2025 −1% and March 2025 +10%, and January–May 2024 carry the "launch ramp-up" label.
 - **AC-11** (question 10, screen 4): Given median promised and actual delivery days per order month, when screen 4 loads, then November 2024 shows 23 promised vs 13 actual, February 2025 25 vs 14, March 2025 22 vs 13, and October 2024 (the normal month before the peak) 23 vs 10.
 - **AC-12** (all screens): Given the dashboard, when it loads, then it has exactly four screens in the order 1–4 above, each opens with one takeaway headline, and the only filter is customer state, on screens 1, 2 and 4, defaulting to "All states".
+  - The cover page added in Make it yours is not one of the four screens; AC-12 counts the four analysis screens.
 - **AC-13** (filter, screens 1, 2 and 4): Given the customer state filter, when it is opened, then it lists exactly the 21 states with at least 300 delivered orders, by full name; and when São Paulo is chosen, then screen 1 shows 4.49% late (1,820 of 40,494), median 5 and 90th percentile 17 days late, screen 2 shows an average review of 4.32 on time vs 2.55 late, and screen 4 shows 20 months with the normal-month line at 3.26%.
 
 ## Out of scope
