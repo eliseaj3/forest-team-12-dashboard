@@ -107,6 +107,8 @@ REVIEWED_ORDERS = """
     reviewed AS (
         SELECT
             o.delivered_at::date > o.estimated_delivery_date AS is_late,
+            CASE WHEN o.delivered_at::date > o.estimated_delivery_date
+                 THEN 'Late' ELSE 'On time' END AS timeliness,
             lr.score
         FROM orders AS o
         JOIN latest_review AS lr ON lr.order_id = o.order_id
@@ -132,12 +134,12 @@ def review_score(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Data
     """
     sql = REVIEWED_ORDERS + """
         SELECT
-            CASE WHEN is_late THEN 'Late' ELSE 'On time' END AS timeliness,
+            timeliness,
             COUNT(*) AS reviewed_orders,
             AVG(score) AS avg_review_score
         FROM reviewed
-        GROUP BY is_late
-        ORDER BY is_late
+        GROUP BY is_late, timeliness
+        ORDER BY is_late  -- false sorts first: "On time", then "Late"
     """
     return read_sql(engine, sql, {"state": state})
 
@@ -155,12 +157,12 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
     """
     sql = REVIEWED_ORDERS + """
         SELECT
-            CASE WHEN is_late THEN 'Late' ELSE 'On time' END AS timeliness,
+            timeliness,
             COUNT(*) AS reviewed_orders,
             COUNT(*) FILTER (WHERE score = 1) AS one_star_orders,
             100.0 * COUNT(*) FILTER (WHERE score = 1) / COUNT(*) AS one_star_share_pct
         FROM reviewed
-        GROUP BY is_late
-        ORDER BY is_late
+        GROUP BY is_late, timeliness
+        ORDER BY is_late  -- false sorts first: "On time", then "Late"
     """
     return read_sql(engine, sql, {"state": state})
