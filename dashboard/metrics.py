@@ -169,3 +169,20 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
         ORDER BY is_late  -- false sorts first: "On time", then "Late"
     """
     return read_sql(engine, sql, {"state": state})
+
+
+LATENESS_BANDS = ["On time", "1–3 days late", "4–7 days late", "More than 7 days late"]
+
+
+def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Average review score by how late the order arrived (Q5).
+
+    Same orders and latest-review rule as review_score. Days late = delivery
+    date minus estimated delivery date. Bands: on time (0 or less), 1–3,
+    4–7, and more than 7 days late. `state` is a customer state code such as
+    'SP'; None means all states. It is passed to the query as a parameter.
+
+    Returns one row per band, in LATENESS_BANDS order: band, reviewed_orders,
+    avg_review_score (1-5). A band with no reviewed orders has no row.
+    """
+    raise NotImplementedError("Issue #15")
