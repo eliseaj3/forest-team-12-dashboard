@@ -581,3 +581,17 @@ def test_ac11_delivery_days_shows(engine):
 
 def test_ac13_sao_paulo_delivery_days_reconciles(engine):
     _check_delivery_days(engine, "SP")
+
+
+def test_ac14_ceara_delivery_days_thin_months(engine):
+    # Spec, thin months: a month with fewer than 30 delivered orders in the
+    # chosen state has no value on any screen 4 chart. Added in review of #47
+    # with Henry Hubbard's approval.
+    rows = _by_month(promised_vs_actual_days(engine, state="CE"))
+    thin = rows.loc[NOT_ENOUGH_HISTORY]
+    assert list(thin["delivered_orders"].astype(int)) == [8, 13, 26]
+    assert thin["thin"].all()
+    assert thin[["median_promised_days", "median_actual_days"]].isna().all().all()
+    full = rows.drop(index=NOT_ENOUGH_HISTORY)
+    assert not full["thin"].any()
+    assert full[["median_promised_days", "median_actual_days"]].notna().all().all()
