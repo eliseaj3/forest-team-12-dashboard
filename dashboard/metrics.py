@@ -95,6 +95,29 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
     return read_sql(engine, sql, {"state": state})
 
 
+# Delivered orders with a review, one row per order: its latest review's score
+# (latest created_on, ties broken by highest review_id) and whether it was late.
+# Same delivered-order filter and state handling as late_share.
+REVIEWED_ORDERS = """
+    WITH latest_review AS (
+        SELECT DISTINCT ON (order_id) order_id, score
+        FROM reviews
+        ORDER BY order_id, created_on DESC, review_id DESC
+    ),
+    reviewed AS (
+        SELECT
+            o.delivered_at::date > o.estimated_delivery_date AS is_late,
+            lr.score
+        FROM orders AS o
+        JOIN latest_review AS lr ON lr.order_id = o.order_id
+        LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+        WHERE o.status = 'delivered'
+          AND o.delivered_at IS NOT NULL
+          AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+    )
+"""
+
+
 def review_score(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
     """Average review score for on-time versus late orders (Q3).
 
@@ -107,7 +130,16 @@ def review_score(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Data
     Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
     avg_review_score (1-5).
     """
-    raise NotImplementedError("Issue #14")
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            CASE WHEN is_late THEN 'Late' ELSE 'On time' END AS timeliness,
+            COUNT(*) AS reviewed_orders,
+            AVG(score) AS avg_review_score
+        FROM reviewed
+        GROUP BY is_late
+        ORDER BY is_late
+    """
+    return read_sql(engine, sql, {"state": state})
 
 
 def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
@@ -121,4 +153,14 @@ def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Da
     Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
     one_star_orders, one_star_share_pct (0-100).
     """
-    raise NotImplementedError("Issue #14")
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            CASE WHEN is_late THEN 'Late' ELSE 'On time' END AS timeliness,
+            COUNT(*) AS reviewed_orders,
+            COUNT(*) FILTER (WHERE score = 1) AS one_star_orders,
+            100.0 * COUNT(*) FILTER (WHERE score = 1) / COUNT(*) AS one_star_share_pct
+        FROM reviewed
+        GROUP BY is_late
+        ORDER BY is_late
+    """
+    return read_sql(engine, sql, {"state": state})
