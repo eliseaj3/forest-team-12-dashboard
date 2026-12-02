@@ -1,8 +1,9 @@
-"""Issues #20 and #21: the live dashboard's figures, four screens, and takeaways."""
+"""Issues #20, #21 and #23: the live dashboard's figures, four screens, and takeaways."""
 
 import json
 from pathlib import Path
 from statistics import median, quantiles
+import pandas as pd
 
 import pytest
 import streamlit as st
@@ -290,4 +291,124 @@ def test_ac12_screen2_headline_shows(screen2):
     ]
     assert content and content[0].value == SCREEN2_TAKEAWAY, (
         "The takeaway must precede Screen 2's figures and question headings"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Issue #23: Screen 4, Seasonal Planning, main monthly chart (AC-9, AC-12).
+
+SCREEN4 = "Seasonal Planning"
+SCREEN4_TAKEAWAY = "March 2025 peaked at 19.0% late, versus 4.44% normal."
+Q8_LINE = "Monthly late share"
+WINDOW = [str(m) for m in pd.period_range("2024-01", "2025-08", freq="M")]
+
+# Independent road for monthly late share: group the orders table alone by
+# EXTRACT(YEAR/MONTH) (no customer join, no date_trunc), then let Python take
+# the median month and the three months furthest above it.
+INDEPENDENT_MONTHLY = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS delivered,
+           SUM(CASE WHEN delivered_at::date > estimated_delivery_date
+                    THEN 1 ELSE 0 END) AS late
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+    GROUP BY yr, mo
+"""
+
+
+@pytest.fixture
+def screen4(app):
+    """The dashboard opened on Screen 4."""
+    app.sidebar.radio[0].set_value(SCREEN4).run()
+    assert not app.exception, "Screen 4 must open without an exception"
+    return app
+
+
+@pytest.fixture(scope="module")
+def monthly(engine):
+    """{'YYYY-MM': late share as a fraction} for the 20 months, by the independent road."""
+    with engine.connect() as connection:
+        rows = connection.execute(text(INDEPENDENT_MONTHLY)).all()
+    return {f"{yr}-{mo:02d}": late / delivered for yr, mo, delivered, late in rows}
+
+
+def _q8(app):
+    """Screen 4's main chart: its monthly line, normal-month line and highlighted months."""
+    found = []
+    for chart in app.main.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        lines = {trace.get("name"): trace for trace in spec["data"]}
+        if Q8_LINE in lines:
+            found.append((spec, lines))
+    assert len(found) == 1, "Screen 4 must show the monthly late share chart once"
+    spec, lines = found[0]
+    line = lines[Q8_LINE]
+    normal = [t for name, t in lines.items() if name and name.startswith("Normal month")]
+    assert len(normal) == 1, "The monthly chart must carry one normal-month reference line"
+    highlighted = sorted(
+        shape["x0"][:7] for shape in spec["layout"].get("shapes", [])
+        if shape.get("type") == "line"
+    )
+    return {
+        "months": [str(x)[:7] for x in line["x"]],
+        "shares": dict(zip((str(x)[:7] for x in line["x"]), line["y"])),
+        "normal": set(normal[0]["y"]),
+        "highlighted": highlighted,
+    }
+
+
+def _worst_three(shares):
+    return sorted(shares, key=lambda month: (-shares[month], month))[:3]
+
+
+def _month_name(month):
+    return pd.Timestamp(month).strftime("%B %Y")
+
+
+def test_ac9_screen4_reconciles(screen4, monthly):
+    """Each month's late share, the normal month and the three highlights agree with independent SQL."""
+    q8 = _q8(screen4)
+    assert q8["months"] == WINDOW
+    for month in WINDOW:
+        assert round(q8["shares"][month], 6) == round(monthly[month], 6), month
+    normal = median(monthly.values())
+    assert {round(value, 6) for value in q8["normal"]} == {round(normal, 6)}
+    worst = _worst_three(monthly)
+    assert q8["highlighted"] == sorted(worst)
+    for month in worst:
+        assert _metric(screen4, _month_name(month)) == f"{monthly[month]:.1%}"
+    assert f"vs {normal:.2%} normal" in _main_text(screen4)
+
+
+def test_ac9_screen4_shows(screen4):
+    """Twenty months, a 4.44% normal line, and exactly March 2025, February 2025 and November 2024 highlighted."""
+    q8 = _q8(screen4)
+    assert q8["months"] == WINDOW
+    assert {f"{value:.2%}" for value in q8["normal"]} == {"4.44%"}
+    assert q8["highlighted"] == ["2024-11", "2025-02", "2025-03"]
+    assert _metric(screen4, "March 2025") == "19.0%"
+    assert _metric(screen4, "February 2025") == "14.1%"
+    assert _metric(screen4, "November 2024") == "12.4%"
+    assert "vs 4.44% normal" in _main_text(screen4)
+
+
+def test_ac12_screen4_headline_shows(screen4):
+    """Screen 4 opens with its single agreed takeaway before its figures."""
+    headlines = [
+        element
+        for kind in ("title", "header", "subheader")
+        for element in screen4.main.get(kind)
+        if element.value == SCREEN4_TAKEAWAY
+    ]
+    assert len(headlines) == 1, "Screen 4 must show its takeaway headline once"
+    content = [
+        element
+        for element in screen4.main
+        if element.type in ("title", "header", "subheader", "metric", "plotly_chart")
+        and getattr(element, "value", None) != SCREEN4
+    ]
+    assert content and content[0].value == SCREEN4_TAKEAWAY, (
+        "The takeaway must precede Screen 4's figures and question headings"
     )
