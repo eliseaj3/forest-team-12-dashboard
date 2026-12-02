@@ -501,9 +501,12 @@ def promised_vs_actual_days(engine: sqlalchemy.Engine, state: str | None = None)
     percentile_cont, as days_late does. `state` is a customer state code such
     as 'SP'; None means all states. It is passed to the query as a parameter.
 
+    A thin month has fewer than 30 delivered orders (only possible with a
+    state chosen): it has no medians, as in monthly_late_share.
+
     Returns exactly 20 rows, in month order: month (first day of the month),
-    delivered_orders, median_promised_days, median_actual_days. A month with
-    no delivered orders keeps its row with 0 orders and empty (NaN) medians.
+    delivered_orders, thin (bool), median_promised_days, median_actual_days
+    (both NaN when thin, including a month with no delivered orders).
     """
     # Same month list and delivered-order filter as _monthly_counts. A date
     # minus a date is a whole number of days in Postgres. percentile_cont
@@ -536,4 +539,8 @@ def promised_vs_actual_days(engine: sqlalchemy.Engine, state: str | None = None)
     """
     frame = read_sql(engine, sql, {"state": state})
     frame["month"] = pd.to_datetime(frame["month"])
+    frame.insert(2, "thin", frame["delivered_orders"] < THIN_MONTH_BELOW)
+    # Thin months get no medians (NaN): the screen shows "too few orders".
+    medians = ["median_promised_days", "median_actual_days"]
+    frame[medians] = frame[medians].where(~frame["thin"], axis=0)
     return frame
