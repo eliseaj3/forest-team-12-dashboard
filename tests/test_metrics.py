@@ -13,6 +13,9 @@ from dashboard.metrics import (
     one_star_share,
     review_score,
     score_by_band,
+    state_late_count,
+    state_late_share,
+    volume_change,
 )
 
 # Independent road: count late orders with a CASE inside one pass over orders,
@@ -337,3 +340,171 @@ def test_ac14_sergipe_has_no_full_month(engine):
     assert not frame["highlighted"].astype(bool).any()
     assert int(normal["months_counted"]) == 0
     assert pd.isna(normal["normal_month_pct"])  # the screen shows a short note instead
+# Independent road for the state rankings: find each order's state with a
+# correlated subquery instead of a join, count late orders with SUM(CASE)
+# instead of FILTER, and let the database rank and cut to five itself.
+INDEPENDENT_STATES = """
+    SELECT
+        state,
+        COUNT(*) AS delivered_orders,
+        SUM(CASE WHEN delivered_at::date > estimated_delivery_date THEN 1 ELSE 0 END) AS late_orders
+    FROM (
+        SELECT
+            (SELECT c.state FROM customers AS c WHERE c.customer_id = o.customer_id) AS state,
+            o.delivered_at,
+            o.estimated_delivery_date
+        FROM orders AS o
+        WHERE o.status = 'delivered' AND o.delivered_at IS NOT NULL
+    ) AS per_order
+    GROUP BY state
+"""
+
+
+def _independent_states(engine, ranking: str) -> pd.DataFrame:
+    with engine.connect() as conn:
+        return pd.read_sql(text(INDEPENDENT_STATES + ranking), conn)
+
+
+def test_ac7_state_late_share_reconciles(engine):
+    frame = state_late_share(engine)
+    independent = _independent_states(
+        engine,
+        " HAVING COUNT(*) >= 300 ORDER BY 1.0 * SUM(CASE WHEN delivered_at::date"
+        " > estimated_delivery_date THEN 1 ELSE 0 END) / COUNT(*) DESC LIMIT 5",
+    )
+    assert list(frame["state"]) == list(independent["state"])
+    assert [int(x) for x in frame["delivered_orders"]] == [int(x) for x in independent["delivered_orders"]]
+    assert [int(x) for x in frame["late_orders"]] == [int(x) for x in independent["late_orders"]]
+    expected = 100 * independent["late_orders"] / independent["delivered_orders"]
+    assert [round(float(x), 4) for x in frame["late_share_pct"]] == [round(float(x), 4) for x in expected]
+    assert (frame["delivered_orders"] >= 300).all()
+
+
+def test_ac7_state_late_share_shows(engine):
+    frame = state_late_share(engine)
+    assert list(frame["state_name"]) == ["Alagoas", "Maranhão", "Sergipe", "Piauí", "Ceará"]
+    assert [round(float(x), 1) for x in frame["late_share_pct"]] == [21.4, 17.4, 15.2, 13.9, 13.8]
+
+
+def test_ac8_state_late_count_reconciles(engine):
+    frame = state_late_count(engine)
+    independent = _independent_states(
+        engine,
+        " ORDER BY SUM(CASE WHEN delivered_at::date > estimated_delivery_date"
+        " THEN 1 ELSE 0 END) DESC LIMIT 5",
+    )
+    assert list(frame["state"]) == list(independent["state"])
+    assert [int(x) for x in frame["late_orders"]] == [int(x) for x in independent["late_orders"]]
+
+
+def test_ac8_state_late_count_shows(engine):
+    frame = state_late_count(engine)
+    assert list(frame["state_name"]) == [
+        "São Paulo", "Rio de Janeiro", "Minas Gerais", "Bahia", "Rio Grande do Sul",
+    ]
+    assert [int(x) for x in frame["late_orders"]] == [1820, 1495, 519, 396, 325]
+
+
+# Independent road for monthly volume (#18): group orders by EXTRACT(YEAR/MONTH)
+# on the orders table alone (state picked with a subquery, no join), then let
+# pandas work out each month's change vs the previous 3 months and the
+# thin-month rule (AC-14) itself.
+WINDOW_MONTHS = [str(m) for m in pd.period_range("2024-01", "2025-08", freq="M")]
+NOT_ENOUGH_HISTORY = ["2024-01", "2024-02", "2024-03"]
+INDEPENDENT_MONTHLY_ORDERS = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS placed,
+           SUM(CASE WHEN status = 'delivered' AND delivered_at IS NOT NULL
+                    THEN 1 ELSE 0 END) AS delivered
+    FROM orders
+    WHERE ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+"""
+
+
+def _in_state(code: str) -> str:
+    return f" AND customer_id IN (SELECT customer_id FROM customers WHERE state = '{code}')"
+
+
+def _by_month(frame: pd.DataFrame) -> pd.DataFrame:
+    """The function's rows keyed by 'YYYY-MM', after checking all 20 months are there in order."""
+    months = list(pd.to_datetime(frame["month"]).dt.strftime("%Y-%m"))
+    assert months == WINDOW_MONTHS
+    return frame.set_axis(months)
+
+
+def _independent_volume(engine, extra: str = "", thin_rule: bool = False) -> pd.DataFrame:
+    with engine.connect() as conn:
+        raw = pd.read_sql(text(INDEPENDENT_MONTHLY_ORDERS + extra + " GROUP BY yr, mo"), conn)
+    raw.index = [f"{y}-{m:02d}" for y, m in zip(raw["yr"], raw["mo"])]
+    monthly = raw[["placed", "delivered"]].reindex(WINDOW_MONTHS, fill_value=0)
+    change = []
+    for i in range(len(WINDOW_MONTHS)):
+        span = monthly.iloc[max(i - 3, 0): i + 1]
+        if i < 3 or (thin_rule and (span["delivered"] < 30).any()):
+            change.append(float("nan"))
+        else:
+            prior = monthly["placed"].iloc[i - 3: i].mean()
+            change.append((monthly["placed"].iloc[i] / prior - 1) * 100)
+    monthly["change"] = change
+    return monthly
+
+
+def _check_volume(engine, frame: pd.DataFrame, extra: str = "", thin_rule: bool = False) -> None:
+    rows = _by_month(frame)
+    independent = _independent_volume(engine, extra, thin_rule)
+    assert list(rows["orders_placed"].astype(int)) == list(independent["placed"].astype(int))
+    assert list(rows["delivered_orders"].astype(int)) == list(independent["delivered"].astype(int))
+    for month in WINDOW_MONTHS:
+        ours, theirs = rows.at[month, "volume_change_pct"], independent.at[month, "change"]
+        if pd.isna(theirs):
+            assert pd.isna(ours), f"{month} should have no value"
+        else:
+            assert round(float(ours), 4) == round(float(theirs), 4), month
+
+
+def test_ac1_volume_history_reconciles(engine):
+    rows = _by_month(volume_change(engine))
+    independent = _independent_volume(engine)
+    assert list(rows["orders_placed"].astype(int)) == list(independent["placed"].astype(int))
+
+
+def test_ac1_volume_history_shows(engine):
+    rows = _by_month(volume_change(engine))
+    for month in NOT_ENOUGH_HISTORY:
+        assert pd.isna(rows.at[month, "volume_change_pct"])
+        assert rows.at[month, "note"] == "not enough history"
+    assert round(float(rows.at["2024-04", "volume_change_pct"])) == 37
+    assert round(float(rows.at["2024-11", "volume_change_pct"])) == 71
+
+
+def test_ac10_volume_change_reconciles(engine):
+    _check_volume(engine, volume_change(engine))
+
+
+def test_ac10_volume_change_shows(engine):
+    rows = _by_month(volume_change(engine))
+    assert round(float(rows.at["2024-11", "volume_change_pct"])) == 71
+    assert round(float(rows.at["2025-02", "volume_change_pct"])) == -1
+    assert round(float(rows.at["2025-03", "volume_change_pct"])) == 10
+
+
+def test_ac13_sao_paulo_volume_change_reconciles(engine):
+    _check_volume(engine, volume_change(engine, state="SP"), IN_SAO_PAULO, thin_rule=True)
+
+
+def test_ac14_ceara_volume_change_thin_months(engine):
+    frame = volume_change(engine, state="CE")
+    _check_volume(engine, frame, _in_state("CE"), thin_rule=True)
+    rows = _by_month(frame)
+    assert list(rows.loc[NOT_ENOUGH_HISTORY, "delivered_orders"].astype(int)) == [8, 13, 26]
+    assert list(rows.loc[NOT_ENOUGH_HISTORY, "note"]) == ["too few orders"] * 3
+    assert rows.loc["2024-01":"2024-06", "volume_change_pct"].isna().all()
+    assert round(float(rows.at["2024-07", "volume_change_pct"])) == 5
+
+
+def test_ac14_sergipe_volume_change_no_months(engine):
+    rows = _by_month(volume_change(engine, state="SE"))
+    assert (rows["delivered_orders"] < 30).all()
+    assert rows["volume_change_pct"].isna().all()
+    assert (rows["note"] == "too few orders").all()
