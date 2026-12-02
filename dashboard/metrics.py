@@ -204,3 +204,31 @@ def score_by_band(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
     frame = read_sql(engine, sql, {"state": state})
     frame.insert(0, "band", [LATENESS_BANDS[i] for i in frame["band_index"]])
     return frame.drop(columns="band_index")
+
+
+def state_late_share(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """The five customer states with the highest late share (Q6).
+
+    Over delivered orders (status 'delivered' with a delivery date), per
+    customer state, among states with at least 300 delivered orders. Late:
+    delivered after the estimated delivery date by calendar day. All states
+    only: screen 3 has no filter.
+
+    Returns five rows, highest late share first: state (code such as 'AL'),
+    state_name (full name such as 'Alagoas'), delivered_orders, late_orders,
+    late_share_pct (0-100).
+    """
+    raise NotImplementedError("Issue #16")
+
+
+def state_late_count(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """The five customer states with the most late deliveries (Q7).
+
+    Over delivered orders (status 'delivered' with a delivery date), per
+    customer state, every state eligible. Late: delivered after the estimated
+    delivery date by calendar day. All states only: screen 3 has no filter.
+
+    Returns five rows, most late orders first: state (code such as 'SP'),
+    state_name (full name such as 'São Paulo'), late_orders.
+    """
+    raise NotImplementedError("Issue #16")
