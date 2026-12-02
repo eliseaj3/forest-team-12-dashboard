@@ -386,3 +386,70 @@ def test_ac12_screen2_headline_shows(screen2):
     assert content and content[0].value == SCREEN2_TAKEAWAY, (
         "The takeaway must precede Screen 2's figures and question headings"
     )
+
+
+# ---------------------------------------------------------------------------
+# Issue #26: the customer-state filter on screen 2 (AC-13).
+
+# Independent road for a state's reviews: the same ROW_NUMBER ranking as
+# INDEPENDENT_REVIEWS, with the state's customers found by subquery.
+INDEPENDENT_STATE_REVIEWS = """
+    WITH ranked AS (
+        SELECT order_id, score,
+               ROW_NUMBER() OVER (PARTITION BY order_id
+                                  ORDER BY created_on DESC, review_id DESC) AS rn
+        FROM reviews
+    )
+    SELECT o.delivered_at::date - o.estimated_delivery_date AS days_late, ranked.score
+    FROM orders AS o
+    JOIN ranked ON ranked.order_id = o.order_id AND ranked.rn = 1
+    WHERE o.status = 'delivered' AND o.delivered_at IS NOT NULL
+      AND o.customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+"""
+
+
+def test_ac13_screen2_reconciles(screen2, engine):
+    """With São Paulo chosen, screen 2's scores agree with independent SQL for SP."""
+    with engine.connect() as connection:
+        sp_reviews = [
+            tuple(row)
+            for row in connection.execute(text(INDEPENDENT_STATE_REVIEWS), {"state": "SP"})
+        ]
+    on_time = [score for days, score in sp_reviews if days <= 0]
+    late = [score for days, score in sp_reviews if days > 0]
+    _state_filter(screen2).set_value("São Paulo").run()
+    assert not screen2.exception
+    q3, q4 = _on_time_vs_late(screen2)
+    assert q3 == [("On time", f"{_average(on_time):.2f}"), ("Late", f"{_average(late):.2f}")]
+    one_star = lambda scores: sum(1 for s in scores if s == 1) / len(scores)
+    assert q4 == [("On time", f"{one_star(on_time):.1%}"), ("Late", f"{one_star(late):.1%}")]
+    assert _metric(screen2, "Late review score") == f"{_average(late):.2f}"
+    assert f"{len(on_time):,} on-time and {len(late):,} late reviewed orders" in _main_text(screen2)
+    expected_bands = [
+        (band, f"{_average([s for days, s in sp_reviews if _band(days) == band]):.2f}")
+        for band in BANDS
+    ]
+    assert _q5(screen2) == expected_bands
+
+
+def test_ac13_screen2_shows(screen2):
+    """São Paulo shows 4.32 on time vs 2.55 late; All states brings back 4.29 vs 2.27."""
+    _state_filter(screen2).set_value("São Paulo").run()
+    assert not screen2.exception
+    q3, _ = _on_time_vs_late(screen2)
+    assert q3 == [("On time", "4.32"), ("Late", "2.55")]
+    assert _metric(screen2, "Late review score") == "2.55"
+    _state_filter(screen2).set_value(ALL_STATES).run()
+    q3, _ = _on_time_vs_late(screen2)
+    assert q3 == [("On time", "4.29"), ("Late", "2.27")]
+
+
+def test_ac13_screen2_keeps_state_between_screens(screen2):
+    """A state chosen on screen 1 is still chosen when Camila opens screen 2."""
+    screen2.sidebar.radio[0].set_value(SCREENS[0]).run()
+    _state_filter(screen2).set_value("São Paulo").run()
+    screen2.sidebar.radio[0].set_value(SCREEN2).run()
+    assert not screen2.exception
+    assert _state_filter(screen2).value == "São Paulo"
+    q3, _ = _on_time_vs_late(screen2)
+    assert q3 == [("On time", "4.32"), ("Late", "2.55")]
