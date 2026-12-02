@@ -22,7 +22,6 @@ SCREENS = [
 ]
 SCREEN_ISSUES = {
     "State Priorities": "Issue #22",
-    "Seasonal Planning": "Issues #23 and #24",
 }
 FULL_PERIOD = "4 Sep 2023–17 Oct 2025"
 ALL_STATES = "All states"
@@ -265,6 +264,96 @@ def customer_impact(state, place):
     ))
 
 
+@st.cache_data(ttl=600)
+def load_monthly(state=None):
+    return metrics.monthly_late_share(db.get_engine(), state=state)
+
+
+MONTHLY_PERIOD = "Jan 2024–Aug 2025"
+MONTHLY_SCOPE = (
+    f"{MONTHLY_PERIOD} · 20 full order months · delivered orders, by the month "
+    "the order was placed."
+)
+
+
+def seasonal_planning(state=None, place="All states"):
+    """Screen 4. `state` (a state code) and `place` (its name) come from the
+    sidebar's state filter; the default is all states."""
+    st.title("Seasonal Planning")
+    monthly = load_monthly(state)
+    # The normal month is the median of the months with enough orders (spec
+    # Q8, AC-14), taken from the rows already loaded: one query per visit.
+    normal_pct = (
+        monthly.loc[~monthly["thin"], "late_share_pct"].median()
+        if not monthly.empty else float("nan")
+    )
+    # 2: say how many of the 20 months have enough orders to chart.
+    charted = int((~monthly["thin"]).sum()) if not monthly.empty else 0
+    months_text = (
+        "20 full order months" if charted == 20
+        else f"{charted} of 20 order months with enough orders"
+    )
+    st.sidebar.caption(
+        f"{place} · {MONTHLY_PERIOD}: {months_text}. "
+        "These are historical orders, not current performance."
+    )
+    if monthly.empty or pd.isna(normal_pct):
+        # AC-14: a short note in place of the charts, as the screen's headline.
+        charts.headline(
+            f"{place} has too few orders for a monthly view.",
+            f"No month in {MONTHLY_PERIOD} has 30 or more delivered orders, "
+            "so a monthly late share would swing on one or two orders.",
+        )
+        return
+
+    # Metrics return percentages on a 0–100 scale; chart helpers use fractions.
+    normal = float(normal_pct) / 100
+    normal_text = charts.fmt(normal, "percent_precise")
+    data = monthly.assign(
+        month=pd.to_datetime(monthly["month"]),
+        share=monthly["late_share_pct"] / 100,
+    )
+    worst = data[data["highlighted"]].sort_values(
+        ["share", "month"], ascending=[False, True]
+    )
+    peak = worst.iloc[0]
+    charts.headline(
+        f"{peak['month']:%B %Y} peaked at {charts.fmt(peak['share'], 'percent')} late, "
+        f"versus {normal_text} normal.",
+        f"{place} · {MONTHLY_SCOPE}",
+    )
+    charts.kpi_row([
+        {"label": f"{row.month:%B %Y}", "value": row.share, "kind": "percent",
+         "comparison": f"vs {normal_text} normal"}
+        for row in worst.itertuples()
+    ])
+    st.caption("January–May 2024: launch ramp-up.")
+
+    names = [f"{month:%B %Y}" for month in worst["month"]]
+    listed = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
+    charts.headline(
+        f"Q8 · {listed} ran furthest above the {normal_text} normal month.",
+        "Share of delivered orders that arrived after the promised date, per "
+        "order month; the dashed line is the normal (median) month.",
+    )
+    # AC-14: a thin month (one state chosen) has no value and is marked in grey.
+    thin = data[data["thin"]]
+    charts.show(charts.monthly_lines(
+        data,
+        [{"column": "share", "label": "Monthly late share", "color": charts.ACCENT}],
+        "percent",
+        reference=(normal, f"Normal month {normal_text}"),
+        focus_months=[f"{month:%Y-%m-%d}" for month in worst["month"]],
+        height=420,
+        too_few_orders=thin["month"].tolist(),
+    ))
+    if not thin.empty:
+        st.caption(
+            "Too few orders (fewer than 30 delivered): "
+            + ", ".join(f"{month:%b %Y}" for month in thin["month"]) + "."
+        )
+
+
 def placeholder(screen):
     """Keep upcoming team work separate from the completed reliability screen."""
     st.title(screen)
@@ -288,5 +377,7 @@ elif screen == "Customer Impact":
         "Latest review per delivered order."
     )
     customer_impact(state, place)
+elif screen == "Seasonal Planning":
+    seasonal_planning(state, place)
 else:
     placeholder(screen)
