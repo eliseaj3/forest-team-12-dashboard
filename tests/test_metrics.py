@@ -4,7 +4,7 @@ from conftest import scalar
 import pandas as pd
 from sqlalchemy import text
 
-from dashboard.metrics import days_late, late_share
+from dashboard.metrics import days_late, late_share, one_star_share, review_score
 
 # Independent road: count late orders with a CASE inside one pass over orders,
 # and pick the state's customers with a subquery instead of a join.
@@ -95,3 +95,79 @@ def test_ac13_sao_paulo_days_late_shows(engine):
     row = days_late(engine, state="SP").iloc[0]
     assert float(row["median_days_late"]) == 5
     assert float(row["p90_days_late"]) == 17
+
+
+# Independent road for reviews: pick each order's latest review with NOT EXISTS
+# (no later review, or a same-time review with a higher id) instead of ranking,
+# select on-time or late orders with a WHERE clause instead of grouping, and
+# let the database return each group's single number.
+REVIEWED = """
+    FROM orders AS o
+    JOIN reviews AS r ON r.order_id = o.order_id
+    WHERE o.status = 'delivered' AND o.delivered_at IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM reviews AS r2
+          WHERE r2.order_id = r.order_id
+            AND (r2.created_on > r.created_on
+                 OR (r2.created_on = r.created_on AND r2.review_id > r.review_id))
+      )
+"""
+ON_TIME = " AND o.delivered_at::date <= o.estimated_delivery_date"
+LATE = " AND o.delivered_at::date > o.estimated_delivery_date"
+O_IN_SAO_PAULO = " AND o.customer_id IN (SELECT customer_id FROM customers WHERE state = 'SP')"
+
+
+def _group(frame: pd.DataFrame, timeliness: str) -> pd.Series:
+    rows = frame[frame["timeliness"] == timeliness]
+    assert len(rows) == 1, f"expected one {timeliness!r} row"
+    return rows.iloc[0]
+
+
+def _check_review_score(engine, frame: pd.DataFrame, extra: str = "") -> None:
+    for timeliness, condition in (("On time", ON_TIME), ("Late", LATE)):
+        row = _group(frame, timeliness)
+        where = REVIEWED + condition + extra
+        assert int(row["reviewed_orders"]) == int(scalar(engine, "SELECT COUNT(*)" + where))
+        independent = scalar(engine, "SELECT AVG(r.score)" + where)
+        assert round(float(row["avg_review_score"]), 4) == round(float(independent), 4)
+
+
+def test_ac4_review_score_reconciles(engine):
+    _check_review_score(engine, review_score(engine))
+
+
+def test_ac4_review_score_shows(engine):
+    frame = review_score(engine)
+    on_time, late = _group(frame, "On time"), _group(frame, "Late")
+    assert int(on_time["reviewed_orders"]) == 89443
+    assert int(late["reviewed_orders"]) == 6381
+    assert round(float(on_time["avg_review_score"]), 2) == 4.29
+    assert round(float(late["avg_review_score"]), 2) == 2.27
+
+
+def test_ac5_one_star_reconciles(engine):
+    frame = one_star_share(engine)
+    for timeliness, condition in (("On time", ON_TIME), ("Late", LATE)):
+        row = _group(frame, timeliness)
+        where = REVIEWED + condition
+        reviewed = scalar(engine, "SELECT COUNT(*)" + where)
+        one_star = scalar(engine, "SELECT COUNT(*)" + where + " AND r.score = 1")
+        assert int(row["reviewed_orders"]) == int(reviewed)
+        assert int(row["one_star_orders"]) == int(one_star)
+        assert round(float(row["one_star_share_pct"]), 4) == round(100 * one_star / reviewed, 4)
+
+
+def test_ac5_one_star_shows(engine):
+    frame = one_star_share(engine)
+    assert round(float(_group(frame, "On time")["one_star_share_pct"]), 1) == 6.6
+    assert round(float(_group(frame, "Late")["one_star_share_pct"]), 1) == 53.8
+
+
+def test_ac13_sao_paulo_review_score_reconciles(engine):
+    _check_review_score(engine, review_score(engine, state="SP"), O_IN_SAO_PAULO)
+
+
+def test_ac13_sao_paulo_review_score_shows(engine):
+    frame = review_score(engine, state="SP")
+    assert round(float(_group(frame, "On time")["avg_review_score"]), 2) == 4.32
+    assert round(float(_group(frame, "Late")["avg_review_score"]), 2) == 2.55
