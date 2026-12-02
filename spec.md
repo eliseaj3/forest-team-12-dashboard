@@ -106,7 +106,18 @@ monthly chart. Every figure on those screens, including the normal-month
 line, the three highlighted months and the volume change, is recomputed
 for the chosen state. Screen 3 has no filter, because it ranks the states.
 
-Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review):
+**Thin months (screen 4, one state chosen):** a month with fewer than 30
+delivered orders in the chosen state is a thin month. It shows in grey,
+labelled "too few orders", with no value on any screen 4 chart; it is left
+out of the normal-month median and cannot be one of the three highlighted
+months. A month's volume change needs that month and its 3 prior months all
+at 30 or more. A state with no month at 30 or more shows a short note in
+place of the screen 4 charts. "All states" has no thin months (every month
+has 800 or more). Why: 114 of the 420 state-months have fewer than 30
+delivered orders, and one or two late orders would swing them by 5–10
+points (approved by Henry Hubbard, Spec Lead, 2026-12-01).
+
+Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscione's Q9 review; the last three, and the customer-state filter above, were added by Joe Viscione and approved by Henry Hubbard on 2026-12-01):
 
 - The volume-change chart plots April 2024 onward only; January–March 2024 are marked "not enough history".
 - Label January–May 2024 as "launch ramp-up" so May 2024's +62% volume change is not read as a seasonal surge like November 2024's +71%.
@@ -131,6 +142,7 @@ Notes (approved by Henry Hubbard, Spec Lead; the first two come from Joe Viscion
 - **AC-12** (all screens): Given the dashboard, when it loads, then it has exactly four screens in the order 1–4 above, each opens with one takeaway headline, and the only filter is customer state, on screens 1, 2 and 4, defaulting to "All states".
   - The cover page added in Make it yours is not one of the four screens; AC-12 counts the four analysis screens.
 - **AC-13** (filter, screens 1, 2 and 4): Given the customer state filter, when it is opened, then it lists exactly the 21 states with at least 300 delivered orders, by full name; and when São Paulo is chosen, then screen 1 shows 4.49% late (1,820 of 40,494), median 5 and 90th percentile 17 days late, screen 2 shows an average review of 4.32 on time vs 2.55 late, and screen 4 shows 20 months with the normal-month line at 3.26%.
+- **AC-14** (question 8, screen 4, filter): Given the customer state filter, when Ceará is chosen, then January, February and March 2024 (8, 13 and 26 delivered orders) show "too few orders" with no value, the normal-month line is at 4.76% (the median of the 17 other months), and the three highlighted months are March 2025 (50.5%), February 2025 (39.3%) and November 2024 (26.2%); and when Sergipe is chosen (no month with 30 or more delivered orders), then screen 4 shows a short note in place of its charts.
 
 ## Out of scope
 
