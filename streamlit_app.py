@@ -173,17 +173,20 @@ def load_score_by_band(state=None):
 BAND_LABELS = {"More than 7 days late": "8+ days late"}
 # "Late" keeps one color on every chart: the accent, as in Q3 and Q4.
 LATE_BANDS = ["1–3 days late", "4–7 days late", "8+ days late"]
-REVIEW_SCOPE = (
-    f"All states · full historical period ({FULL_PERIOD}) · "
-    "latest review per delivered order."
-)
 
 
-def customer_impact():
+def review_scope(place):
+    return (
+        f"{place} · Full historical period ({FULL_PERIOD}) · "
+        "latest review per delivered order."
+    )
+
+
+def customer_impact(state, place):
     st.title("Customer Impact")
-    scores = load_review_score().set_index("timeliness")
-    one_star = load_one_star().set_index("timeliness")
-    bands = load_score_by_band()
+    scores = load_review_score(state).set_index("timeliness")
+    one_star = load_one_star(state).set_index("timeliness")
+    bands = load_score_by_band(state)
     if not {"On time", "Late"} <= set(scores.index) or not {"On time", "Late"} <= set(one_star.index):
         charts.nothing_to_show("reviewed delivered orders")
         return
@@ -201,7 +204,7 @@ def customer_impact():
         f"Late orders average {charts.fmt(late_score, 'score')} stars "
         f"versus {on_time_text} on time.",
         f"{on_time_reviewed:,} on-time and {late_reviewed:,} late reviewed orders · "
-        f"{REVIEW_SCOPE}",
+        + review_scope(place),
     )
     bands = bands.assign(band=bands["band"].replace(BAND_LABELS))
     worst = bands[bands["band"] == "8+ days late"]
@@ -363,7 +366,11 @@ if screen == "Promise Reliability":
     )
     promise_reliability(state, place)
 elif screen == "Customer Impact":
-    customer_impact()
+    st.sidebar.caption(
+        f"{place} · Full historical period: {FULL_PERIOD}. "
+        "Latest review per delivered order."
+    )
+    customer_impact(state, place)
 elif screen == "Seasonal Planning":
     seasonal_planning()
 else:
