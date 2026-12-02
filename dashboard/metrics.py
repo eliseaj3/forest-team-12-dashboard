@@ -96,7 +96,8 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
 
 
 # Delivered orders with a review, one row per order: its latest review's score
-# (latest created_on, ties broken by highest review_id) and whether it was late.
+# (latest created_on, ties broken by highest review_id), whether it was late,
+# and by how many days (negative or 0 means on time).
 # Same delivered-order filter and state handling as late_share.
 REVIEWED_ORDERS = """
     WITH latest_review AS (
