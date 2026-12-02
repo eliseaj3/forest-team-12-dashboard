@@ -21,14 +21,20 @@ SCREENS = [
     "Seasonal Planning",
 ]
 SCREEN_ISSUES = {
-    "Customer Impact": "Issue #21",
     "Seasonal Planning": "Issues #23 and #24",
 }
 FULL_PERIOD = "4 Sep 2023–17 Oct 2025"
-SCOPE = (
-    f"Historical database results · {FULL_PERIOD} · All states · "
-    "delivered orders with an actual delivery date."
-)
+ALL_STATES = "All states"
+STATE_FILTER = "Customer state"
+# Screens that carry the state filter; State Priorities always shows every state.
+FILTERED_SCREENS = ["Promise Reliability", "Customer Impact", "Seasonal Planning"]
+
+
+def scope_text(place):
+    return (
+        f"Historical database results · {FULL_PERIOD} · {place} · "
+        "delivered orders with an actual delivery date."
+    )
 
 
 # Cached for ten minutes: every viewer shares one answer instead of each
@@ -48,14 +54,44 @@ def load_state_rates():
     return metrics.state_late_share(db.get_engine())
 
 
+
 @st.cache_data(ttl=600)
 def load_state_counts():
     return metrics.state_late_count(db.get_engine())
 
 
-def promise_reliability():
+
+@st.cache_data(ttl=600)
+def load_states():
+    return metrics.eligible_states(db.get_engine())
+
+
+def state_filter():
+    """Sidebar dropdown of the eligible states; returns (state code, place label).
+
+    The choice is kept in session state so it survives a visit to a screen
+    that has no filter (a widget forgets its value when it is not drawn).
+    """
+    states = load_states()
+    names = [ALL_STATES] + list(states["state_name"])
+    # A widget's own value is dropped when its screen has no filter, so the
+    # last choice is restored from "chosen_state" when the widget returns.
+    if "state_widget" not in st.session_state:
+        st.session_state["state_widget"] = st.session_state.get("chosen_state", ALL_STATES)
+    if st.session_state["state_widget"] not in names:
+        st.session_state["state_widget"] = ALL_STATES
+    chosen = st.sidebar.selectbox(STATE_FILTER, names, key="state_widget")
+    st.session_state["chosen_state"] = chosen
+    if chosen == ALL_STATES:
+        return None, ALL_STATES
+    code = states.loc[states["state_name"] == chosen, "state"].iloc[0]
+    return code, chosen
+
+
+def promise_reliability(state, place):
+    scope = scope_text(place)
     st.title("Promise Reliability")
-    counts = load_reliability().dropna(
+    counts = load_reliability(state).dropna(
         subset=["delivered_orders", "late_orders", "late_share_pct"]
     )
     if counts.empty:
@@ -71,13 +107,13 @@ def promise_reliability():
     # Metrics return percentages on a 0–100 scale; chart helpers use fractions.
     share = float(counts["late_share_pct"]) / 100
     charts.headline(
-        f"{share:.2%} of delivered orders missed the promised date.", SCOPE,
+        f"{share:.2%} of delivered orders missed the promised date.", scope,
     )
     tiles = [
         {"label": "Late share", "value": share, "kind": "percent_precise",
          "comparison": f"vs {1-share:.2%} on time"},
     ]
-    delays = load_delays().dropna(
+    delays = load_delays(state).dropna(
         subset=["late_orders", "median_days_late", "p90_days_late"]
     )
     has_delays = not delays.empty and int(delays.iloc[0]["late_orders"]) > 0
@@ -96,7 +132,7 @@ def promise_reliability():
     charts.kpi_row(tiles)
     charts.headline(
         f"Q1 · {late:,} of {delivered:,} delivered orders are late.",
-        f"{SCOPE} Arriving on the promised day is on time.",
+        f"{scope} Arriving on the promised day is on time.",
     )
     st.write(
         "Orders without an actual delivery date are excluded because "
@@ -109,7 +145,7 @@ def promise_reliability():
     charts.headline(
         f"Q2 · Median delay is {median_text}; "
         f"the 90th-percentile delay is {p90_text}.",
-        f"{SCOPE} Late orders only; calendar days past the promised date.",
+        f"{scope} Late orders only; calendar days past the promised date.",
     )
     comparison = pd.DataFrame({
         "measure": ["Median delay", "90th-percentile delay"],
@@ -127,6 +163,117 @@ def promise_reliability():
         f"than {p90_text} late; about 10% are later."
     )
     st.caption("The chart measures days past the promise. It does not set a service target.")
+
+
+@st.cache_data(ttl=600)
+def load_review_score(state=None):
+    return metrics.review_score(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_one_star(state=None):
+    return metrics.one_star_share(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_score_by_band(state=None):
+    return metrics.score_by_band(db.get_engine(), state=state)
+
+
+# design.md labels the last lateness band "8+ days late" (same orders as the
+# spec's "more than 7 days late").
+BAND_LABELS = {"More than 7 days late": "8+ days late"}
+# "Late" keeps one color on every chart: the accent, as in Q3 and Q4.
+LATE_BANDS = ["1–3 days late", "4–7 days late", "8+ days late"]
+
+
+def review_scope(place):
+    return (
+        f"{place} · Full historical period ({FULL_PERIOD}) · "
+        "latest review per delivered order."
+    )
+
+
+def customer_impact(state, place):
+    st.title("Customer Impact")
+    scores = load_review_score(state).set_index("timeliness")
+    one_star = load_one_star(state).set_index("timeliness")
+    bands = load_score_by_band(state)
+    if not {"On time", "Late"} <= set(scores.index) or not {"On time", "Late"} <= set(one_star.index):
+        charts.nothing_to_show("reviewed delivered orders")
+        return
+
+    on_time_score = float(scores.at["On time", "avg_review_score"])
+    late_score = float(scores.at["Late", "avg_review_score"])
+    on_time_reviewed = int(scores.at["On time", "reviewed_orders"])
+    late_reviewed = int(scores.at["Late", "reviewed_orders"])
+    # Metrics return percentages on a 0–100 scale; chart helpers use fractions.
+    on_time_one_star = float(one_star.at["On time", "one_star_share_pct"]) / 100
+    late_one_star = float(one_star.at["Late", "one_star_share_pct"]) / 100
+    on_time_text = charts.fmt(on_time_score, "score")
+
+    charts.headline(
+        f"Late orders average {charts.fmt(late_score, 'score')} stars "
+        f"versus {on_time_text} on time.",
+        f"{on_time_reviewed:,} on-time and {late_reviewed:,} late reviewed orders · "
+        + review_scope(place),
+    )
+    bands = bands.assign(band=bands["band"].replace(BAND_LABELS))
+    worst = bands[bands["band"] == "8+ days late"]
+    tiles = [
+        {"label": "Late review score", "value": late_score, "kind": "score",
+         "comparison": f"vs {on_time_text} on time"},
+        {"label": "Late 1-star share", "value": late_one_star, "kind": "percent",
+         "comparison": f"vs {charts.fmt(on_time_one_star, 'percent')} on time"},
+    ]
+    if not worst.empty:
+        tiles.append(
+            {"label": "8+ days score", "value": float(worst.iloc[0]["avg_review_score"]),
+             "kind": "score", "comparison": f"vs {on_time_text} on time"}
+        )
+    charts.kpi_row(tiles)
+
+    timeliness = ["On time", "Late"]
+    charts.headline(
+        f"Q3 · Late orders score {charts.fmt(late_score, 'score')} stars "
+        f"against {on_time_text} on time.",
+        "Average review score, 0–5 stars.",
+    )
+    charts.show(charts.ordered_bar(
+        pd.DataFrame({"group": timeliness, "score": [on_time_score, late_score]}),
+        "group", "score", "score", maximum=5, height=200,
+        colors={"Late": charts.ACCENT},
+    ))
+    charts.headline(
+        f"Q4 · {charts.fmt(late_one_star, 'percent')} of late orders get a 1-star "
+        f"review, against {charts.fmt(on_time_one_star, 'percent')} on time.",
+        "Share of reviewed orders whose latest review is 1 star.",
+    )
+    charts.show(charts.ordered_bar(
+        pd.DataFrame({"group": timeliness, "share": [on_time_one_star, late_one_star]}),
+        "group", "share", "percent", height=200,
+        colors={"Late": charts.ACCENT},
+    ))
+
+    if bands.empty:
+        charts.nothing_to_show("lateness bands")
+        return
+    by_band = bands.set_index("band")["avg_review_score"]
+    if {"On time", "8+ days late"} <= set(by_band.index):
+        q5_takeaway = (
+            f"Q5 · Review scores change from {charts.fmt(by_band['On time'], 'score')} "
+            f"to {charts.fmt(by_band['8+ days late'], 'score')} as lateness grows."
+        )
+    else:
+        q5_takeaway = "Q5 · Review scores by how late the order arrived."
+    charts.headline(
+        q5_takeaway,
+        "Average review score by days past the promised date, 0–5 stars.",
+    )
+    charts.show(charts.ordered_bar(
+        bands, "band", "avg_review_score", "score", maximum=5, height=400,
+        colors={band: charts.ACCENT for band in LATE_BANDS},
+    ))
 
 
 def state_priorities():
@@ -168,7 +315,7 @@ def state_priorities():
     charts.kpi_row([
         {"label": f"Highest late rate · {rate_lead['state_name']}",
          "value": rate_lead["late_share"], "kind": "percent",
-         "comparison": f"vs {overall:.1%} overall · states with ≥300 delivered orders"},
+         "comparison": f"vs {overall:.1%} overall (all delivered orders)"},
         {"label": f"Most late deliveries · {count_lead['state_name']}",
          "value": count_lead["late_orders"], "kind": "count",
          "comparison": f"of {total_late:,} late deliveries overall "
@@ -206,6 +353,8 @@ def state_priorities():
             }
             charts.show(charts.ordered_bar(
                 data, "label", value, kind, colors=colors, height=400,
+                maximum=max(0.30, float(rate["late_share"].max()) * 1.3, overall * 1.3)
+                if question == "Q6" else None,
                 reference=(overall, f"Overall {overall:.1%}") if question == "Q6" else None,
             ))
     shared_names = ", ".join(metrics.STATE_NAMES[state] for state in sorted(shared))
@@ -214,6 +363,7 @@ def state_priorities():
         "These rankings identify investigation priorities. They do not establish the cause "
         "of delays or prove that additional capacity is the solution."
     )
+
 
 
 def placeholder(screen):
@@ -226,12 +376,19 @@ def placeholder(screen):
 
 
 screen = st.sidebar.radio("Navigation", SCREENS, key="screen")
+state, place = state_filter() if screen in FILTERED_SCREENS else (None, ALL_STATES)
 if screen == "Promise Reliability":
     st.sidebar.caption(
-        f"All states · Full historical period: {FULL_PERIOD}. "
+        f"{place} · Full historical period: {FULL_PERIOD}. "
         "These are historical orders, not current performance."
     )
-    promise_reliability()
+    promise_reliability(state, place)
+elif screen == "Customer Impact":
+    st.sidebar.caption(
+        f"{place} · Full historical period: {FULL_PERIOD}. "
+        "Latest review per delivered order."
+    )
+    customer_impact(state, place)
 elif screen == "State Priorities":
     st.sidebar.caption(f"All states ranked · Full historical period: {FULL_PERIOD}.")
     state_priorities()

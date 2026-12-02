@@ -470,3 +470,21 @@ def volume_change(engine: sqlalchemy.Engine, state: str | None = None) -> pd.Dat
         ORDER BY month
     """
     return read_sql(engine, sql, {"state": state, "thin": THIN_MONTH_ORDERS})
+
+
+def eligible_states(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """The customer states the state filter offers.
+
+    Customer states with at least 300 delivered orders (status 'delivered'
+    with a delivery date), the same cut-off as the state rankings.
+
+    Returns one row per state, alphabetical by full name: state (code such
+    as 'SP'), state_name (full name such as 'São Paulo').
+    """
+    sql = f"""
+        SELECT state
+        FROM ({STATE_COUNTS}) AS per_state
+        WHERE delivered_orders >= 300
+    """
+    frame = _with_state_names(read_sql(engine, sql))
+    return frame.sort_values("state_name").reset_index(drop=True)
