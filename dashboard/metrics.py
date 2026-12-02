@@ -93,3 +93,79 @@ def days_late(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFra
         FROM late
     """
     return read_sql(engine, sql, {"state": state})
+
+
+# Delivered orders with a review, one row per order: its latest review's score
+# (latest created_on, ties broken by highest review_id) and whether it was late.
+# Same delivered-order filter and state handling as late_share.
+REVIEWED_ORDERS = """
+    WITH latest_review AS (
+        SELECT DISTINCT ON (order_id) order_id, score
+        FROM reviews
+        ORDER BY order_id, created_on DESC, review_id DESC
+    ),
+    reviewed AS (
+        SELECT
+            o.delivered_at::date > o.estimated_delivery_date AS is_late,
+            CASE WHEN o.delivered_at::date > o.estimated_delivery_date
+                 THEN 'Late' ELSE 'On time' END AS timeliness,
+            lr.score
+        FROM orders AS o
+        JOIN latest_review AS lr ON lr.order_id = o.order_id
+        LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+        WHERE o.status = 'delivered'
+          AND o.delivered_at IS NOT NULL
+          AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+    )
+"""
+
+
+def review_score(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Average review score for on-time versus late orders (Q3).
+
+    Over delivered orders with a review, counting each order's latest review
+    once (latest created_on, ties broken by highest review_id). Late: delivered
+    after the estimated delivery date by calendar day; otherwise on time.
+    `state` is a customer state code such as 'SP'; None means all states. It
+    is passed to the query as a parameter.
+
+    Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
+    avg_review_score (1-5). A group with no reviewed orders has no row (an
+    unknown state returns no rows); the screen then shows a short note.
+    """
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            timeliness,
+            COUNT(*) AS reviewed_orders,
+            AVG(score) AS avg_review_score
+        FROM reviewed
+        GROUP BY is_late, timeliness
+        ORDER BY is_late  -- false sorts first: "On time", then "Late"
+    """
+    return read_sql(engine, sql, {"state": state})
+
+
+def one_star_share(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Share of on-time versus late orders whose review is 1 star (Q4).
+
+    Same orders and latest-review rule as review_score. Share = orders whose
+    review score is 1 / orders with a review x 100, per group. `state` is a
+    customer state code such as 'SP'; None means all states. It is passed to
+    the query as a parameter.
+
+    Returns two rows, "On time" then "Late": timeliness, reviewed_orders,
+    one_star_orders, one_star_share_pct (0-100). A group with no reviewed
+    orders has no row (an unknown state returns no rows); the screen then
+    shows a short note.
+    """
+    sql = REVIEWED_ORDERS + """
+        SELECT
+            timeliness,
+            COUNT(*) AS reviewed_orders,
+            COUNT(*) FILTER (WHERE score = 1) AS one_star_orders,
+            100.0 * COUNT(*) FILTER (WHERE score = 1) / COUNT(*) AS one_star_share_pct
+        FROM reviewed
+        GROUP BY is_late, timeliness
+        ORDER BY is_late  -- false sorts first: "On time", then "Late"
+    """
+    return read_sql(engine, sql, {"state": state})
