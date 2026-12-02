@@ -1,6 +1,7 @@
 """Figures from dashboard/metrics.py, checked against independent SQL and the spec."""
 
 from conftest import scalar
+import numpy as np
 import pandas as pd
 from sqlalchemy import text
 
@@ -11,6 +12,7 @@ from dashboard.metrics import (
     monthly_late_share,
     normal_month_late_share,
     one_star_share,
+    promised_vs_actual_days,
     review_score,
     score_by_band,
     state_late_count,
@@ -508,3 +510,88 @@ def test_ac14_sergipe_volume_change_no_months(engine):
     assert (rows["delivered_orders"] < 30).all()
     assert rows["volume_change_pct"].isna().all()
     assert (rows["note"] == "too few orders").all()
+
+
+# --- Promised vs actual delivery days (Q10, AC-11, AC-13) ---------------------
+# Independent road: let the database only count orders per month and number of
+# days (a small histogram, months keyed by year and month number, the state's
+# customers picked with a subquery), then let numpy take each month's median
+# from those counts.
+INDEPENDENT_DAY_COUNTS = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           {days} AS days,
+           COUNT(*) AS orders
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+"""
+PROMISED_DAYS = "estimated_delivery_date - CAST(ordered_at AS date)"
+ACTUAL_DAYS = "CAST(delivered_at AS date) - CAST(ordered_at AS date)"
+
+
+def _independent_medians(engine, days: str, extra: str = "") -> pd.Series:
+    """Median of `days` per 'YYYY-MM' across the 20 window months (NaN for an empty month)."""
+    sql = INDEPENDENT_DAY_COUNTS.format(days=days) + extra + " GROUP BY yr, mo, days"
+    with engine.connect() as conn:
+        counts = pd.read_sql(text(sql), conn)
+    counts["month"] = [f"{y}-{m:02d}" for y, m in zip(counts["yr"], counts["mo"])]
+    medians = {
+        month: float(np.median(np.repeat(g["days"].to_numpy(), g["orders"].to_numpy())))
+        for month, g in counts.groupby("month")
+    }
+    return pd.Series(medians).reindex(WINDOW_MONTHS)
+
+
+def _check_delivery_days(engine, state: str | None = None) -> None:
+    extra = _in_state(state) if state else ""
+    rows = _by_month(promised_vs_actual_days(engine, state=state))
+    expected_orders = scalar(
+        engine, INDEPENDENT_DELIVERED + " AND ordered_at >= '2024-01-01'"
+        " AND ordered_at < '2025-09-01'" + extra,
+    )
+    assert int(rows["delivered_orders"].sum()) == int(expected_orders)
+    for column, days in [("median_promised_days", PROMISED_DAYS), ("median_actual_days", ACTUAL_DAYS)]:
+        independent = _independent_medians(engine, days, extra)
+        for month in WINDOW_MONTHS:
+            ours, theirs = rows.at[month, column], independent[month]
+            if pd.isna(theirs):
+                assert pd.isna(ours), f"{column} {month} should have no value"
+            else:
+                assert float(ours) == float(theirs), f"{column} {month}"
+
+
+def test_ac11_delivery_days_reconciles(engine):
+    _check_delivery_days(engine)
+
+
+def test_ac11_delivery_days_shows(engine):
+    rows = _by_month(promised_vs_actual_days(engine))
+    shown = {
+        month: (float(rows.at[month, "median_promised_days"]), float(rows.at[month, "median_actual_days"]))
+        for month in ["2024-10", "2024-11", "2025-02", "2025-03"]
+    }
+    assert shown == {
+        "2024-10": (23, 10),  # the normal month before the peak
+        "2024-11": (23, 13),
+        "2025-02": (25, 14),
+        "2025-03": (22, 13),
+    }
+
+
+def test_ac13_sao_paulo_delivery_days_reconciles(engine):
+    _check_delivery_days(engine, "SP")
+
+
+def test_ac14_ceara_delivery_days_thin_months(engine):
+    # Spec, thin months: a month with fewer than 30 delivered orders in the
+    # chosen state has no value on any screen 4 chart. Added in review of #47
+    # with Henry Hubbard's approval.
+    rows = _by_month(promised_vs_actual_days(engine, state="CE"))
+    thin = rows.loc[NOT_ENOUGH_HISTORY]
+    assert list(thin["delivered_orders"].astype(int)) == [8, 13, 26]
+    assert thin["thin"].all()
+    assert thin[["median_promised_days", "median_actual_days"]].isna().all().all()
+    full = rows.drop(index=NOT_ENOUGH_HISTORY)
+    assert not full["thin"].any()
+    assert full[["median_promised_days", "median_actual_days"]].notna().all().all()
