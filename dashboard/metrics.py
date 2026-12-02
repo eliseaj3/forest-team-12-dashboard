@@ -505,4 +505,35 @@ def promised_vs_actual_days(engine: sqlalchemy.Engine, state: str | None = None)
     delivered_orders, median_promised_days, median_actual_days. A month with
     no delivered orders keeps its row with 0 orders and empty (NaN) medians.
     """
-    raise NotImplementedError("Issue #19")
+    # Same month list and delivered-order filter as _monthly_counts. A date
+    # minus a date is a whole number of days in Postgres. percentile_cont
+    # skips the NULLs a month with no orders brings through the LEFT JOIN,
+    # so that month's medians come back empty.
+    sql = """
+        WITH months AS (
+            SELECT generate_series(DATE '2024-01-01', DATE '2025-08-01', INTERVAL '1 month')::date AS month
+        ),
+        delivered AS (
+            SELECT date_trunc('month', o.ordered_at)::date AS month,
+                   o.estimated_delivery_date - o.ordered_at::date AS promised_days,
+                   o.delivered_at::date - o.ordered_at::date AS actual_days
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.status = 'delivered'
+              AND o.delivered_at IS NOT NULL
+              AND o.ordered_at >= DATE '2024-01-01'
+              AND o.ordered_at < DATE '2025-09-01'
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+        )
+        SELECT m.month,
+               COUNT(d.month) AS delivered_orders,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY d.promised_days) AS median_promised_days,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY d.actual_days) AS median_actual_days
+        FROM months AS m
+        LEFT JOIN delivered AS d ON d.month = m.month
+        GROUP BY m.month
+        ORDER BY m.month
+    """
+    frame = read_sql(engine, sql, {"state": state})
+    frame["month"] = pd.to_datetime(frame["month"])
+    return frame
