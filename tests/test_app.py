@@ -999,3 +999,125 @@ def test_ac11_screen4_shows(screen4):
         assert (round(promised[month]), round(actual[month])) == (p, a), month
     text_on_screen = _main_text(screen4)
     assert "October 2024: 23 promised / 10 actual" in text_on_screen
+
+
+# ---------------------------------------------------------------------------
+# Issue #27: the state filter on all of Screen 4, kept between screens, and
+# customer state as the dashboard's only filter (AC-12, AC-13).
+
+# Independent roads for São Paulo: the same per-month counts and per-order
+# days as the #24 tests, limited to customers in the state by a subquery.
+INDEPENDENT_STATE_VOLUME = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS placed
+    FROM orders
+    WHERE ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+      AND customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+    GROUP BY yr, mo
+"""
+
+INDEPENDENT_STATE_DAYS = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           estimated_delivery_date - ordered_at::date AS promised,
+           delivered_at::date - ordered_at::date AS actual
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+      AND customer_id IN (SELECT customer_id FROM customers WHERE state = :state)
+"""
+
+# Every kind of input a viewer could use to filter or change the figures.
+INPUT_WIDGETS = (
+    "selectbox", "multiselect", "slider", "select_slider", "date_input",
+    "time_input", "text_input", "number_input", "text_area", "checkbox",
+    "toggle", "radio", "button", "color_picker",
+)
+
+
+def test_ac13_screen4_reconciles(screen4, engine):
+    """With São Paulo chosen, both supporting charts on screen 4 equal independent SQL for SP."""
+    with engine.connect() as connection:
+        placed_rows = connection.execute(text(INDEPENDENT_STATE_VOLUME), {"state": "SP"}).all()
+        day_rows = connection.execute(text(INDEPENDENT_STATE_DAYS), {"state": "SP"}).all()
+    placed = {f"{yr}-{mo:02d}": n for yr, mo, n in placed_rows}
+    grouped = {}
+    for yr, mo, promised, actual in day_rows:
+        grouped.setdefault(f"{yr}-{mo:02d}", ([], []))
+        grouped[f"{yr}-{mo:02d}"][0].append(promised)
+        grouped[f"{yr}-{mo:02d}"][1].append(actual)
+    assert min(len(p) for p, _ in grouped.values()) >= 30, "SP has no thin month"
+
+    _state_filter(screen4).set_value("São Paulo").run()
+    assert not screen4.exception
+
+    _, lines = _chart_with(screen4, Q9_LINE)
+    shown = _points(lines[Q9_LINE], 100)
+    assert sorted(shown) == WINDOW
+    for index, month in enumerate(WINDOW):
+        if index < 3:
+            assert shown[month] is None, f"{month} must have no value"
+        else:
+            prior = sum(placed.get(WINDOW[index - back], 0) for back in (1, 2, 3)) / 3
+            expected = (placed.get(month, 0) / prior - 1) * 100
+            assert shown[month] == pytest.approx(expected, abs=0.01), month
+
+    _, lines = _chart_with(screen4, Q10_PROMISED)
+    promised = _points(lines[Q10_PROMISED])
+    actual = _points(lines[Q10_ACTUAL])
+    for month in WINDOW:
+        assert promised[month] == pytest.approx(median(grouped[month][0])), month
+        assert actual[month] == pytest.approx(median(grouped[month][1])), month
+
+
+def test_ac13_screen4_shows(app):
+    """São Paulo chosen on screen 1 stays chosen through screen 3 (no filter) to screen 4:
+    20 months, normal line 3.26%, every screen 4 chart on SP; and back on screen 1, still 4.49%."""
+    _state_filter(app).set_value("São Paulo").run()
+    app.sidebar.radio[0].set_value("State Priorities").run()
+    app.sidebar.radio[0].set_value(SCREEN4).run()
+    assert not app.exception
+    assert _state_filter(app).value == "São Paulo"
+
+    q8 = _q8(app)
+    assert q8["months"] == WINDOW
+    assert all(q8["shares"][month] is not None for month in WINDOW), "SP has 20 charted months"
+    assert {f"{value:.2%}" for value in q8["normal"]} == {"3.26%"}
+    assert any(
+        c.value.startswith("São Paulo · Jan 2024–Aug 2025: 20 full order months")
+        for c in app.sidebar.caption
+    )
+    # The supporting charts highlight São Paulo's peak months, not the all-states ones.
+    for line_name in (Q9_LINE, Q10_PROMISED):
+        spec, _ = _chart_with(app, line_name)
+        assert _focus(spec) == q8["highlighted"], line_name
+    assert q8["highlighted"] != HIGHLIGHTS
+    # The three peak-month tiles show São Paulo's own months and shares
+    # (added after the review of PR #49).
+    tiles = {metric.label: metric.value for metric in app.main.get("metric")}
+    assert tiles == {
+        _month_name(month): f"{q8['shares'][month]:.1%}" for month in q8["highlighted"]
+    }
+
+    app.sidebar.radio[0].set_value(SCREENS[0]).run()
+    assert not app.exception
+    assert _state_filter(app).value == "São Paulo"
+    assert _metric(app, "Late share") == "4.49%"
+
+
+def test_ac12_only_filter_shows(app):
+    """Customer state is the only filter: on screens 1, 2 and 4, starting at All states; none on screen 3."""
+    for screen in SCREENS:
+        app.sidebar.radio[0].set_value(screen).run()
+        assert not app.exception, screen
+        inputs = sorted(
+            (kind, element.label) for kind in INPUT_WIDGETS for element in app.get(kind)
+        )
+        expected = [("radio", "Navigation")]
+        if screen != "State Priorities":
+            expected.append(("selectbox", STATE_FILTER))
+        assert inputs == sorted(expected), screen
+        if screen != "State Priorities":
+            assert _state_filter(app).value == ALL_STATES, screen
+            assert _state_filter(app).options[0] == ALL_STATES
