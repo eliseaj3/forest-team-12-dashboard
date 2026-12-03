@@ -199,6 +199,8 @@ def monthly_lines(
     """
     data = df.sort_values("month")
     fig = go.Figure()
+    # design.md: Q9 growth shows whole percentages on screen, one decimal on hover.
+    hover_format = "+.1%" if kind == "change" else _D3[kind]
     for item in series:
         fig.add_trace(go.Scatter(
             x=data["month"].tolist(), y=data[item["column"]].tolist(),
@@ -207,7 +209,7 @@ def monthly_lines(
                   "dash": item.get("dash", "solid")},
             marker={"size": 4},
             hovertemplate=(f"%{{x|%b %Y}} · {item['label']}: "
-                           f"%{{y:{_D3[kind]}}}<extra></extra>"),
+                           f"%{{y:{hover_format}}}<extra></extra>"),
         ))
     fig.add_vrect(
         x0="2024-01-01", x1="2024-06-01", fillcolor=NEUTRAL,
@@ -270,7 +272,7 @@ def monthly_lines(
 
 def nothing_to_show(what: str = "these filters") -> None:
     """The note shown when a filter leaves no rows."""
-    st.info(f"No data for {what}. Widen the filters to see results.")
+    st.info(f"No data for {what}. Try a different selection to see results.")
 
 
 def _house(fig: go.Figure, height: int) -> go.Figure:
