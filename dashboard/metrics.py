@@ -488,3 +488,59 @@ def eligible_states(engine: sqlalchemy.Engine) -> pd.DataFrame:
     """
     frame = _with_state_names(read_sql(engine, sql))
     return frame.sort_values("state_name").reset_index(drop=True)
+
+
+def promised_vs_actual_days(engine: sqlalchemy.Engine, state: str | None = None) -> pd.DataFrame:
+    """Median promised versus median actual delivery days per order month (Q10).
+
+    Analysis window: orders placed 2024-01-01 to 2025-08-31, the 20 full
+    months. Delivered order as in late_share (status 'delivered' with a
+    delivery date); order month is the calendar month of ordered_at.
+    Promised days = estimated_delivery_date - ordered_at (as a date); actual
+    days = delivered_at (as a date) - ordered_at (as a date). Medians use
+    percentile_cont, as days_late does. `state` is a customer state code such
+    as 'SP'; None means all states. It is passed to the query as a parameter.
+
+    A thin month has fewer than 30 delivered orders (only possible with a
+    state chosen): it has no medians, as in monthly_late_share.
+
+    Returns exactly 20 rows, in month order: month (first day of the month),
+    delivered_orders, thin (bool), median_promised_days, median_actual_days
+    (both NaN when thin, including a month with no delivered orders).
+    """
+    # Same month list and delivered-order filter as _monthly_counts. A date
+    # minus a date is a whole number of days in Postgres. percentile_cont
+    # skips the NULLs a month with no orders brings through the LEFT JOIN,
+    # so that month's medians come back empty.
+    sql = """
+        WITH months AS (
+            SELECT generate_series(DATE '2024-01-01', DATE '2025-08-01', INTERVAL '1 month')::date AS month
+        ),
+        delivered AS (
+            SELECT date_trunc('month', o.ordered_at)::date AS month,
+                   o.estimated_delivery_date - o.ordered_at::date AS promised_days,
+                   o.delivered_at::date - o.ordered_at::date AS actual_days
+            FROM orders AS o
+            LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+            WHERE o.status = 'delivered'
+              AND o.delivered_at IS NOT NULL
+              AND o.ordered_at >= DATE '2024-01-01'
+              AND o.ordered_at < DATE '2025-09-01'
+              AND (CAST(:state AS text) IS NULL OR c.state = CAST(:state AS text))
+        )
+        SELECT m.month,
+               COUNT(d.month) AS delivered_orders,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY d.promised_days) AS median_promised_days,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY d.actual_days) AS median_actual_days
+        FROM months AS m
+        LEFT JOIN delivered AS d ON d.month = m.month
+        GROUP BY m.month
+        ORDER BY m.month
+    """
+    frame = read_sql(engine, sql, {"state": state})
+    frame["month"] = pd.to_datetime(frame["month"])
+    frame.insert(2, "thin", frame["delivered_orders"] < THIN_MONTH_BELOW)
+    # Thin months get no medians (NaN): the screen shows "too few orders".
+    medians = ["median_promised_days", "median_actual_days"]
+    frame[medians] = frame[medians].where(~frame["thin"], axis=0)
+    return frame
