@@ -1093,6 +1093,12 @@ def test_ac13_screen4_shows(app):
         spec, _ = _chart_with(app, line_name)
         assert _focus(spec) == q8["highlighted"], line_name
     assert q8["highlighted"] != HIGHLIGHTS
+    # The three peak-month tiles show São Paulo's own months and shares
+    # (added after the review of PR #49).
+    tiles = {metric.label: metric.value for metric in app.main.get("metric")}
+    assert tiles == {
+        _month_name(month): f"{q8['shares'][month]:.1%}" for month in q8["highlighted"]
+    }
 
     app.sidebar.radio[0].set_value(SCREENS[0]).run()
     assert not app.exception
