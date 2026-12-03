@@ -842,3 +842,160 @@ def test_ac14_screen4_sergipe_note_shows(screen4):
     assert len(screen4.metric) == 0
     headlines = [element.value for element in screen4.main.get("subheader")]
     assert headlines and headlines[0] == "Sergipe has too few orders for a monthly view."
+
+
+# ---------------------------------------------------------------------------
+# Issue #24: Screen 4, supporting charts (AC-1, AC-10, AC-11).
+
+Q9_LINE = "Volume change vs previous 3 months"
+Q10_PROMISED = "Median promised days"
+Q10_ACTUAL = "Median actual days"
+HIGHLIGHTS = ["2024-11", "2025-02", "2025-03"]
+
+# Independent road for volume: count all orders per month straight from the
+# orders table, then let Python average the three months before each one.
+INDEPENDENT_VOLUME = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           COUNT(*) AS placed
+    FROM orders
+    WHERE ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+    GROUP BY yr, mo
+"""
+
+# Independent road for delivery days: one row per delivered order; Python
+# takes the medians (the app uses SQL percentile_cont).
+INDEPENDENT_DAYS = """
+    SELECT EXTRACT(YEAR FROM ordered_at)::int AS yr,
+           EXTRACT(MONTH FROM ordered_at)::int AS mo,
+           estimated_delivery_date - ordered_at::date AS promised,
+           delivered_at::date - ordered_at::date AS actual
+    FROM orders
+    WHERE status = 'delivered' AND delivered_at IS NOT NULL
+      AND ordered_at >= '2024-01-01' AND ordered_at < '2025-09-01'
+"""
+
+
+@pytest.fixture(scope="module")
+def volume_change_by_month(engine):
+    """{'YYYY-MM': % change vs the previous 3 months, or None} by the independent road."""
+    with engine.connect() as connection:
+        rows = connection.execute(text(INDEPENDENT_VOLUME)).all()
+    placed = {f"{yr}-{mo:02d}": n for yr, mo, n in rows}
+    result = {}
+    for index, month in enumerate(WINDOW):
+        if index < 3:
+            result[month] = None
+        else:
+            prior = [placed.get(WINDOW[index - back], 0) for back in (1, 2, 3)]
+            result[month] = (placed.get(month, 0) / (sum(prior) / 3) - 1) * 100
+    return result
+
+
+@pytest.fixture(scope="module")
+def days_by_month(engine):
+    """{'YYYY-MM': (median promised, median actual)} by the independent road."""
+    with engine.connect() as connection:
+        rows = connection.execute(text(INDEPENDENT_DAYS)).all()
+    grouped = {}
+    for yr, mo, promised, actual in rows:
+        grouped.setdefault(f"{yr}-{mo:02d}", ([], []))
+        grouped[f"{yr}-{mo:02d}"][0].append(promised)
+        grouped[f"{yr}-{mo:02d}"][1].append(actual)
+    return {m: (median(p), median(a)) for m, (p, a) in grouped.items()}
+
+
+def _chart_with(app, line_name):
+    """The one chart on screen that draws `line_name`: its lines by name and its layout."""
+    found = []
+    for chart in app.main.get("plotly_chart"):
+        spec = json.loads(chart.proto.spec)
+        lines = {trace.get("name"): trace for trace in spec["data"]}
+        if line_name in lines:
+            found.append((spec, lines))
+    assert len(found) == 1, f"Screen 4 must show exactly one chart with {line_name!r}"
+    return found[0]
+
+
+def _points(trace, scale=1):
+    """{month: value} from a chart line; scale=100 turns the chart's fractions into %."""
+    return {str(x)[:7]: None if y is None else y * scale for x, y in zip(trace["x"], trace["y"])}
+
+
+def _labels(spec):
+    return " | ".join(a.get("text", "") for a in spec["layout"].get("annotations", []))
+
+
+def _focus(spec):
+    return sorted(
+        s["x0"][:7] for s in spec["layout"].get("shapes", []) if s.get("type") == "line"
+    )
+
+
+def test_ac1_screen4_reconciles(screen4, volume_change_by_month):
+    """Every month's volume change on the chart equals the independent SQL answer."""
+    spec, lines = _chart_with(screen4, Q9_LINE)
+    shown = _points(lines[Q9_LINE], 100)
+    assert sorted(shown) == WINDOW, "The volume chart must cover Jan 2024 to Aug 2025"
+    for month, expected in volume_change_by_month.items():
+        if expected is None:
+            assert shown[month] is None, f"{month} must have no value"
+        else:
+            assert shown[month] == pytest.approx(expected, abs=0.01), month
+
+
+def test_ac1_screen4_shows(screen4):
+    """January to March carry no value and a 'not enough history' note; April +37%, November +71%."""
+    spec, lines = _chart_with(screen4, Q9_LINE)
+    shown = _points(lines[Q9_LINE], 100)
+    for month in ("2024-01", "2024-02", "2024-03"):
+        assert shown[month] is None
+    assert "not enough history" in _labels(spec)
+    assert round(shown["2024-04"]) == 37
+    assert round(shown["2024-11"]) == 71
+
+
+def test_ac10_screen4_reconciles(screen4, volume_change_by_month):
+    """The three highlighted months and their figures on screen match independent SQL."""
+    spec, lines = _chart_with(screen4, Q9_LINE)
+    assert _focus(spec) == HIGHLIGHTS
+    text_on_screen = _main_text(screen4)
+    for month in HIGHLIGHTS:
+        expected = volume_change_by_month[month]
+        sign = "+" if round(expected) > 0 else "\u2212" if round(expected) < 0 else ""
+        assert f"{_month_name(month)} {sign}{abs(round(expected))}%" in text_on_screen, month
+
+
+def test_ac10_screen4_shows(screen4):
+    """November 2024 +71%, February 2025 -1%, March 2025 +10%; January-May labelled launch ramp-up."""
+    spec, lines = _chart_with(screen4, Q9_LINE)
+    text_on_screen = _main_text(screen4)
+    assert "November 2024 +71%" in text_on_screen
+    assert "February 2025 \u22121%" in text_on_screen
+    assert "March 2025 +10%" in text_on_screen
+    assert "launch ramp-up" in _labels(spec).lower()
+    assert "launch ramp-up" in text_on_screen.lower()
+
+
+def test_ac11_screen4_reconciles(screen4, days_by_month):
+    """Each month's median promised and actual days equal the independent SQL answer."""
+    spec, lines = _chart_with(screen4, Q10_PROMISED)
+    promised = _points(lines[Q10_PROMISED])
+    actual = _points(lines[Q10_ACTUAL])
+    assert sorted(promised) == WINDOW and sorted(actual) == WINDOW
+    for month in WINDOW:
+        assert promised[month] == pytest.approx(days_by_month[month][0]), month
+        assert actual[month] == pytest.approx(days_by_month[month][1]), month
+    assert _focus(spec) == HIGHLIGHTS
+
+
+def test_ac11_screen4_shows(screen4):
+    """Nov 2024 23 vs 13, Feb 2025 25 vs 14, Mar 2025 22 vs 13, and October 2024 23 vs 10."""
+    spec, lines = _chart_with(screen4, Q10_PROMISED)
+    promised = _points(lines[Q10_PROMISED])
+    actual = _points(lines[Q10_ACTUAL])
+    expected = {"2024-11": (23, 13), "2025-02": (25, 14), "2025-03": (22, 13), "2024-10": (23, 10)}
+    for month, (p, a) in expected.items():
+        assert (round(promised[month]), round(actual[month])) == (p, a), month
+    text_on_screen = _main_text(screen4)
+    assert "October 2024: 23 promised / 10 actual" in text_on_screen
