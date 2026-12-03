@@ -20,9 +20,7 @@ SCREENS = [
     "State Priorities",
     "Seasonal Planning",
 ]
-SCREEN_ISSUES = {
-    "State Priorities": "Issue #22",
-}
+SCREEN_ISSUES = {}
 FULL_PERIOD = "4 Sep 2023–17 Oct 2025"
 ALL_STATES = "All states"
 STATE_FILTER = "Customer state"
@@ -47,6 +45,18 @@ def load_reliability(state=None):
 @st.cache_data(ttl=600)
 def load_delays(state=None):
     return metrics.days_late(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_state_rates():
+    return metrics.state_late_share(db.get_engine())
+
+
+
+@st.cache_data(ttl=600)
+def load_state_counts():
+    return metrics.state_late_count(db.get_engine())
+
 
 
 @st.cache_data(ttl=600)
@@ -264,6 +274,95 @@ def customer_impact(state, place):
     ))
 
 
+def state_priorities():
+    st.title("State Priorities")
+    rate = load_state_rates().copy()
+    count = load_state_counts().copy()
+    totals = load_reliability().dropna(
+        subset=["delivered_orders", "late_orders", "late_share_pct"]
+    )
+    if rate.empty or count.empty or totals.empty:
+        charts.nothing_to_show("state rankings")
+        return
+    totals = totals.iloc[0]
+    total_late = int(totals["late_orders"])
+    if int(totals["delivered_orders"]) == 0 or total_late == 0:
+        charts.nothing_to_show("late deliveries by state")
+        return
+
+    # Ranking percentages use 0–100; the shared chart helpers use fractions.
+    rate["late_share"] = rate["late_share_pct"] / 100
+    overall = float(totals["late_share_pct"]) / 100
+    shared = set(rate["state"]) & set(count["state"])
+    rate_lead, count_lead = rate.iloc[0], count.iloc[0]
+    if shared:
+        takeaway = (
+            f"{len(shared)} states appear in both top-five rankings; "
+            "investigate reliability and scale together."
+        )
+    else:
+        takeaway = (
+            "The two top-five rankings share no state: smaller states lead on late rate; "
+            "larger states hold most late orders."
+        )
+    charts.headline(
+        takeaway,
+        f"Q6–Q7 · Historical database results · {FULL_PERIOD} · "
+        "Delivered orders with an actual delivery date; customer state.",
+    )
+    charts.kpi_row([
+        {"label": f"Highest late rate · {rate_lead['state_name']}",
+         "value": rate_lead["late_share"], "kind": "percent",
+         "comparison": f"vs {overall:.1%} overall (all delivered orders)"},
+        {"label": f"Most late deliveries · {count_lead['state_name']}",
+         "value": count_lead["late_orders"], "kind": "count",
+         "comparison": f"of {total_late:,} late deliveries overall "
+                       f"({count_lead['late_orders'] / total_late:.1%})"},
+        {"label": "States shared by both lists", "value": len(shared), "kind": "count",
+         "comparison": "out of 5 possible shared states · historical database results"},
+    ])
+    left, right = st.columns(2, gap="large")
+    focus_states = shared | {rate_lead["state"], count_lead["state"]}
+    for column, data, question, value, kind in [
+        (left, rate, "Q6", "late_share", "percent"),
+        (right, count, "Q7", "late_orders", "count"),
+    ]:
+        with column:
+            if question == "Q6":
+                charts.headline(
+                    f"Q6 · {rate_lead['state_name']} leads at {rate_lead['late_share']:.1%} late.",
+                    f"{FULL_PERIOD}; at least 300 delivered orders per state; top five late rates.",
+                )
+            else:
+                charts.headline(
+                    f"Q7 · {count_lead['state_name']} has {count_lead['late_orders']:,} late deliveries.",
+                    f"{FULL_PERIOD}; all states eligible; top five late counts.",
+                )
+            data["label"] = data.apply(
+                lambda row: f"{row['state_name']}<br>"
+                + (f"{row['delivered_orders']:,} delivered" if question == "Q6"
+                   else f"{row['late_orders'] / total_late:.1%} of all late")
+                + ("<br>In both top fives" if row["state"] in shared else ""),
+                axis=1,
+            )
+            colors = {
+                row.label: charts.ACCENT if row.state in focus_states else charts.NEUTRAL
+                for row in data.itertuples()
+            }
+            charts.show(charts.ordered_bar(
+                data, "label", value, kind, colors=colors, height=400,
+                maximum=max(0.30, float(rate["late_share"].max()) * 1.3, overall * 1.3)
+                if question == "Q6" else None,
+                reference=(overall, f"Overall {overall:.1%}") if question == "Q6" else None,
+            ))
+    shared_names = ", ".join(metrics.STATE_NAMES[state] for state in sorted(shared))
+    st.info("Shared states: " + (shared_names or "None — the two top-five lists do not overlap."))
+    st.caption(
+        "These rankings identify investigation priorities. They do not establish the cause "
+        "of delays or prove that additional capacity is the solution."
+    )
+
+
 @st.cache_data(ttl=600)
 def load_monthly(state=None):
     return metrics.monthly_late_share(db.get_engine(), state=state)
@@ -377,6 +476,9 @@ elif screen == "Customer Impact":
         "Latest review per delivered order."
     )
     customer_impact(state, place)
+elif screen == "State Priorities":
+    st.sidebar.caption(f"All states ranked · Full historical period: {FULL_PERIOD}.")
+    state_priorities()
 elif screen == "Seasonal Planning":
     seasonal_planning(state, place)
 else:
