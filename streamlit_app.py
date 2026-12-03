@@ -269,6 +269,20 @@ def load_monthly(state=None):
     return metrics.monthly_late_share(db.get_engine(), state=state)
 
 
+@st.cache_data(ttl=600)
+def load_volume(state=None):
+    return metrics.volume_change(db.get_engine(), state=state)
+
+
+@st.cache_data(ttl=600)
+def load_days(state=None):
+    return metrics.promised_vs_actual_days(db.get_engine(), state=state)
+
+
+def _days_text(value):
+    return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
+
+
 MONTHLY_PERIOD = "Jan 2024–Aug 2025"
 MONTHLY_SCOPE = (
     f"{MONTHLY_PERIOD} · 20 full order months · delivered orders, by the month "
@@ -352,6 +366,74 @@ def seasonal_planning(state=None, place="All states"):
             "Too few orders (fewer than 30 delivered): "
             + ", ".join(f"{month:%b %Y}" for month in thin["month"]) + "."
         )
+
+    focus = [f"{month:%Y-%m-%d}" for month in worst["month"].sort_values()]
+    chronological = worst.sort_values("month")["month"].tolist()
+
+    # Q9 (AC-1, AC-10): order volume against the previous 3 months.
+    volume = load_volume(state).assign(
+        month=lambda f: pd.to_datetime(f["month"]),
+        change=lambda f: f["volume_change_pct"] / 100,
+    )
+    by_month = volume.set_index("month")["change"]
+    parts = [
+        f"{month:%B %Y} " + (charts.fmt(by_month[month], "change")
+                             if pd.notna(by_month.get(month)) else "no value")
+        for month in chronological
+    ]
+    charts.headline(
+        "Q9 · Order volume versus the previous 3 months: " + ", ".join(parts) + ".",
+        "Orders placed in each month against the average of the 3 months before "
+        "it, so the first comparison is April 2024.",
+    )
+    charts.show(charts.monthly_lines(
+        volume,
+        [{"column": "change", "label": "Volume change vs previous 3 months",
+          "color": charts.ACCENT}],
+        "change", focus_months=focus, height=330, insufficient_history=True,
+        too_few_orders=volume.loc[volume["note"] == "too few orders", "month"].tolist(),
+    ))
+
+    # Q10 (AC-11): median promised and actual delivery days.
+    days = load_days(state).assign(month=lambda f: pd.to_datetime(f["month"]))
+    by_days = days.set_index("month")
+    # October 2024 is the normal month before the peak: the month before the
+    # earliest highlighted month, kept only if it has medians.
+    reference = chronological[0] - pd.offsets.MonthBegin(1)
+    shown = ([reference] if reference in by_days.index
+             and pd.notna(by_days.at[reference, "median_actual_days"]) else []) + chronological
+    shown = [m for m in shown if pd.notna(by_days.at[m, "median_actual_days"])]
+    peaks = [m for m in chronological if m in shown]
+    if peaks:
+        actual = by_days.loc[peaks, "median_actual_days"]
+        promised = by_days.loc[peaks, "median_promised_days"]
+        span = lambda values: (
+            _days_text(values.min()) if values.min() == values.max()
+            else f"{_days_text(values.min())}–{_days_text(values.max())}"
+        )
+        base = (f", from {_days_text(by_days.at[reference, 'median_actual_days'])} "
+                f"in {reference:%B}" if reference in shown else "")
+        charts.headline(
+            f"Q10 · Delivery took a median {span(actual)} days in the highlighted "
+            f"months{base}; promised windows were {span(promised)} days.",
+            "Median days from order to delivery, and median days promised at "
+            "order, per order month. Two separate medians, not days late.",
+        )
+    charts.show(charts.monthly_lines(
+        days,
+        [{"column": "median_promised_days", "label": "Median promised days",
+          "color": charts.NEUTRAL, "dash": "dash"},
+         {"column": "median_actual_days", "label": "Median actual days",
+          "color": charts.ACCENT}],
+        "days", focus_months=focus, height=330,
+        too_few_orders=days.loc[days["thin"], "month"].tolist(),
+    ))
+    if shown:
+        st.caption(" ".join(
+            f"{m:%B %Y}: {_days_text(by_days.at[m, 'median_promised_days'])} promised / "
+            f"{_days_text(by_days.at[m, 'median_actual_days'])} actual."
+            for m in shown
+        ))
 
 
 def placeholder(screen):

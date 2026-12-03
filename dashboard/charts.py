@@ -9,7 +9,8 @@ In Make it yours the look is the team's to change: change it here and in
 design.md in the same commit.
 
 Number kinds: "money" ($1,234, or $5.65 under $10), "count" (1,234),
-"percent" (12.3%, from a fraction such as 0.123), "score" (4.30),
+"percent" (12.3%, from a fraction such as 0.123), "change" (+71% or −1%,
+from a fraction, signed), "score" (4.30),
 and "days" (7 days).
 """
 
@@ -28,8 +29,8 @@ TEXT = "#1F2933"
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
-_D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "percent_precise": ".2%", "percent_whole": ".0%", "cents": "$,.2f", "score": ".2f", "days": ",.1f"}
-_PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "percent_precise": "{:.2%}", "percent_whole": "{:.0%}", "cents": "${:,.2f}", "score": "{:.2f}", "days": "{:,.0f} days"}
+_D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "percent_precise": ".2%", "percent_whole": ".0%", "change": "+.0%", "cents": "$,.2f", "score": ".2f", "days": ",.1f"}
+_PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "percent_precise": "{:.2%}", "percent_whole": "{:.0%}", "change": "{:+.0%}", "cents": "${:,.2f}", "score": "{:.2f}", "days": "{:,.0f} days"}
 
 
 def _kind(kind: str, largest: float) -> str:
@@ -40,7 +41,8 @@ def fmt(value, kind: str) -> str:
     """One number written the house way, for headlines and captions."""
     if kind == "days" and not float(value).is_integer():
         return f"{float(value):,.1f} days"
-    return _PY[_kind(kind, float(value))].format(float(value))
+    text = _PY[_kind(kind, float(value))].format(float(value))
+    return text.replace("-", "−") if kind == "change" else text
 
 
 def headline(takeaway: str, note: str = "") -> None:
