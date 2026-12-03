@@ -1,9 +1,9 @@
 # Design
 
 How the dashboard looks: each screen as drawn, and the style rules every
-chart follows. `/dashkit:design` draws the screens from `spec.md` and builds
-`mockup.py`; `/dashkit:review-dashboard` checks the finished app against this
-file. The rules live in code in `dashboard/charts.py` and
+chart follows. `/dashkit:design` drew the screens from `spec.md` and built
+the prototype, retired in Issue #29; `/dashkit:review-dashboard` checks the
+finished app against this file. The rules live in code in `dashboard/charts.py` and
 `.streamlit/config.toml`; change a rule here and there together. Once the
 dashboard is finished, the team makes the look its own in Make it yours
 (`/dashkit:make-it-yours`).
@@ -75,15 +75,16 @@ screens are the four analysis screens, with this approved cover exception.
   November 2024 (12.4%). They receive three shared date markers on the
   monthly charts. October 2024 is explanatory delivery-time context, not a
   fourth highlighted month on Q8.
-- The mockup reads fixed local reference fixtures from
-  `mockup_reference.json`; it never imports the database layer, reads
-  credentials, or makes live database requests. The snapshot preserves the
-  previous aggregate data and adds independently queried state summaries
+- Historical prototype (retired in Issue #29): the mockup read fixed local
+  reference fixtures from `mockup_reference.json`; it never imported the database layer, read
+  credentials, or made live database requests. The snapshot preserved the
+  previous aggregate data and added independently queried state summaries
   and 20 monthly rows for each of the 21 eligible states plus All states.
-  It records the read-only SQL and verification time; no credentials.
-- Every screen starts with exactly `st.warning("Mockup: made-up numbers")`.
-  Source captions identify fixed historical reference fixtures for design
-  review; they are not live calculations or current November 2026
+  It recorded the read-only SQL and verification time; no credentials.
+- In the retired prototype, every screen started with exactly
+  `st.warning("Mockup: made-up numbers")`.
+  Source captions identified fixed historical reference fixtures for design
+  review; they were not live calculations or current November 2026
   performance. Earlier illustrative values were replaced with the
   finalized specification's historical reference cases; do not describe
   any future illustrative additions as verified findings.
@@ -231,14 +232,18 @@ without forcing the All states finding onto them.
 
 ### Acceptance checks and approval checkpoint
 
-`tests/test_mockup.py` covers AC-1 through AC-13: order and approved cover;
+Historical record: the prototype files and their tests were retired in Issue #29.
+The design approval and checkpoint recorded below describe the original design
+review, not a pending checkpoint for the production dashboard.
+
+`tests/test_mockup.py` covered AC-1 through AC-13: order and approved cover;
 three tiles and correct questions per analysis screen; default reliability
 and review values; full-name state rankings and no overlap; 20 months,
 three dynamic highlights, 4.44% reference, April baseline start, volume
 benchmarks, launch annotation, and promised/actual values; exactly 21
 eligible states plus All states; São Paulo's specified values; all eligible
-states' recalculated figures and selection persistence. It also guards
-against database access and extra analysis controls. These checks validate
+states' recalculated figures and selection persistence. It also guarded
+against database access and extra analysis controls. These checks validated
 the offline prototype, not a production query implementation.
 
 Context-percentage reporting remains unavailable and explicitly waived.
