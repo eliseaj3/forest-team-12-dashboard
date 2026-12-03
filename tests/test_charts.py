@@ -63,3 +63,40 @@ def test_kpi_row_shows_each_tile_with_its_comparison():
     app = AppTest.from_function(page).run()
     assert [m.value for m in app.metric] == ["$2,329", "59"]
     assert app.metric[0].delta == "+$13 vs last year"
+
+
+def test_launch_shading_preserves_gold_and_meets_graphical_contrast():
+    """PR #52: gold must retain at least 3:1 contrast over launch shading."""
+    data = pd.DataFrame({
+        "month": pd.to_datetime(["2024-01-01", "2024-02-01"]),
+        "late_share": [0.05, 0.07],
+    })
+    fig = charts.monthly_lines(
+        data, [{"column": "late_share", "label": "Monthly late share",
+                "color": charts.ACCENT}], "percent",
+    )
+    assert fig.data[0].line.color == "#9E7E38"
+    shading = fig.layout.shapes[0]
+
+    def rgb(color):
+        return [int(color[index:index + 2], 16) for index in (1, 3, 5)]
+
+    def luminance(channels):
+        normalized = [channel / 255 for channel in channels]
+        linear = [
+            channel / 12.92 if channel <= 0.04045
+            else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in normalized
+        ]
+        return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+    blended = [
+        foreground * shading.opacity + background * (1 - shading.opacity)
+        for foreground, background in zip(rgb(shading.fillcolor), rgb(fig.layout.plot_bgcolor))
+    ]
+    # Check fractional blending and the rounded 8-bit color used in screenshots.
+    for background in (blended, [round(channel) for channel in blended]):
+        lighter, darker = sorted([
+            luminance(background), luminance(rgb(fig.data[0].line.color)),
+        ], reverse=True)
+        assert (lighter + 0.05) / (darker + 0.05) >= 3

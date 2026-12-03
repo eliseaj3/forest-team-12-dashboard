@@ -215,7 +215,7 @@ def monthly_lines(
         ))
     fig.add_vrect(
         x0="2024-01-01", x1="2024-06-01", fillcolor=NEUTRAL,
-        opacity=0.14, layer="below", line_width=0,
+        opacity=0.13, layer="below", line_width=0,
     )
     fig.add_annotation(
         x="2024-03-15", y=1.16, yref="paper", showarrow=False,

@@ -382,6 +382,9 @@ the chart with the team before building it, and add a row here.
   number cards and the email panel. Sidebar background is `#EFEBE2`.
 - Neutral gray `#767676` supports comparison marks and remains visible against
   the light chart background. Red `#B23B3B` remains reserved for loss or miss.
+- January–May launch shading uses neutral gray at 13% opacity. Its rounded
+  blended background is `#E6E4E0`, giving unchanged Old Gold lines about
+  3.01:1 contrast (at least 3:1). The 45% thin-month shading is unchanged.
 - Gold is used for chart marks, borders, indicators, and the briefing button,
   not small text on light backgrounds. The button uses black text on gold;
   the black hero uses warm-white text. Focus indicators remain visible.
