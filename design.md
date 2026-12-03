@@ -4,15 +4,20 @@ How the dashboard looks: each screen as drawn, and the style rules every
 chart follows. `/dashkit:design` drew the screens from `spec.md` and built
 the prototype, retired in Issue #29; `/dashkit:review-dashboard` checks the
 finished app against this file. The rules live in code in `dashboard/charts.py` and
-`.streamlit/config.toml`; change a rule here and there together. Once the
-dashboard is finished, the team makes the look its own in Make it yours
-(`/dashkit:make-it-yours`).
+`.streamlit/config.toml`, with page presentation in `dashboard/style.css`;
+change a rule here and there together. Issue #31 implements the Design Lead's
+approved Make it yours design; draft pull-request review is the next checkpoint.
 
 ---
 
 ## Screens
 
 ### Approved chart choices
+
+Issue #31 retains all chart choices and calculations below. The current
+application uses live database queries, not the retired prototype fixtures.
+All screen drawings below describe the working application; the original
+prototype approval is preserved separately as a historical record.
 
 Revised against finalized `origin/main` specification at commit
 `34f858d40f28777c72caa741a324ba8f80c13946` (Henry's merged PR #6).
@@ -93,29 +98,37 @@ screens are the four analysis screens, with this approved cover exception.
   capacity solution. No forecasts, costs, seller/category/product views,
   sub-state geography, extra filters, or drill-downs are introduced.
 
-### Cover — approved for team review
+### Cover — approved Issue #31 design
 
 ```text
-MOCKUP: MADE-UP NUMBERS
-SIDEBAR                         MAIN
-Cover                           Tucana Marketplace
-Promise Reliability             [Stakeholder email verbatim,
-Customer Impact                  including sender and signature]
-State Priorities                [Open Promise Reliability]
-Seasonal Planning
+SIDEBAR                         MAIN — BLACK HERO WITH GOLD TOP RULE
+Tucana Marketplace              TUCANA MARKETPLACE · MSBA TEAM
+The Delivery Promise            The Delivery Promise
+                                An executive briefing on delivery reliability,
+Cover [default]                  customer experience, and investigation priorities.
+Promise Reliability             [Begin the briefing →]
+Customer Impact
+State Priorities                WHITE READING PANEL ON WARM-WHITE PAGE
+Seasonal Planning               Stakeholder brief
+                                [Complete original email, headers and signature]
 ```
 
 No takeaway, KPI row or customer-state filter on the cover. The button
-opens the first analysis screen, Promise Reliability.
+opens the first analysis screen, Promise Reliability. The email is read directly
+from `briefs/stakeholder-email.md` and rendered without rewriting, abbreviation,
+or an expander. The cover does not query the database. Returning to the cover
+retains the chosen state; beginning again restores it on Promise Reliability.
 
-### 1. Promise Reliability — approved for team review
+### 1. Promise Reliability — approved Issue #31 design
 
 ```text
-MOCKUP: MADE-UP NUMBERS
+WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+TITLE: Promise Reliability
+BRIEFING QUESTION: How often do we break our promises?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
          Q1–Q7 scope: full historical period; not November 2026 performance
 TAKEAWAY: 6.77% of delivered orders missed the promised date.
-CAPTION: Fixed historical reference; selected state; delivered orders.
+CAPTION: Historical database results; selected state; delivered orders.
 
 THREE TILES
 Late share: 6.77%       Median: 7 days          90th percentile: 22 days
@@ -134,10 +147,12 @@ Q2: Median delay is 7 days; the 90th-percentile delay is 22 days.
 For São Paulo the tiles become 4.49%, 5 days, 17 days and Q1 shows
 1,820 of 40,494. Every supporting value and explanation follows the filter.
 
-### 2. Customer Impact — approved for team review
+### 2. Customer Impact — approved Issue #31 design
 
 ```text
-MOCKUP: MADE-UP NUMBERS
+WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+TITLE: Customer Impact
+BRIEFING QUESTION: Why does it matter?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
          Full historical period; latest review per delivered order
 TAKEAWAY: Late orders average 2.27 stars versus 4.29 on time.
@@ -160,10 +175,12 @@ Q5: Review scores change from 4.29 to 1.70 as lateness grows.
 Q5 keeps twice the chart height of Q3/Q4. Scores and shares are recomputed
 for the chosen state; São Paulo shows 4.32 on time versus 2.55 late.
 
-### 3. State Priorities — approved for team review
+### 3. State Priorities — approved Issue #31 design
 
 ```text
-MOCKUP: MADE-UP NUMBERS
+WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+TITLE: State Priorities
+BRIEFING QUESTION: Where are the problems concentrated?
 SIDEBAR: Navigation | All states ranked; NO customer-state filter
 TAKEAWAY: The two top-five rankings share no state: smaller states lead
           on late rate; larger states hold most late orders.
@@ -190,10 +207,12 @@ Full state names appear in headlines, tiles and chart labels. For any
 future snapshot with overlap, matching labels explicitly say “In both top
 fives”; a state keeps the same color across the two charts.
 
-### 4. Seasonal Planning — approved for team review
+### 4. Seasonal Planning — approved Issue #31 design
 
 ```text
-MOCKUP: MADE-UP NUMBERS
+WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+TITLE: Seasonal Planning
+BRIEFING QUESTION: When do the problems intensify?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
          Jan 2024–Aug 2025; 20 full order months; historical evidence
 TAKEAWAY: March 2025 peaked at 19.0% late, versus 4.44% normal.
@@ -230,6 +249,12 @@ slowing, rather than interpreting a gap between separate medians as days
 late. For other states the headline describes their actual comparison
 without forcing the All states finding onto them.
 
+The production AC-14 thin-month rule is retained: a selected state's months
+with fewer than 30 delivered orders show labelled gray shading and no value
+across the seasonal charts. They cannot enter the normal-month reference or
+the three highlights. Volume comparisons also require three valid preceding
+months; a state with no eligible months shows an explanatory note.
+
 ### Acceptance checks and approval checkpoint
 
 Historical record: the prototype files and their tests were retired in Issue #29.
@@ -258,25 +283,48 @@ unchanged.
 
 ## Make it yours
 
-<What your team made its own, and why, in a few sentences, in your own words. Written at the end of /dashkit:make-it-yours.>
+We want Camila to feel confident, prepared, and equipped to make an
+evidence-based case to leadership. We chose “Tucana Marketplace — The Delivery
+Promise” as an executive briefing, with a black-and-gold opening and light
+analysis screens. Old Gold and Black give our MSBA team's project a distinctive
+identity, while restrained gold highlights, readable labels, and consistent
+number cards keep the evidence clear during her five-minute leadership slot.
+The four-screen story moves from how often promises are broken, through customer
+experience, to states and periods deserving further investigation. We preserve
+the original stakeholder email and all existing calculations and controls;
+we do not present rankings or review associations as proven causes or solutions.
+The palette is Wake Forest-inspired, without official logos or a claim that
+Tucana is affiliated with the university.
+
+Esteban Cifuentes Coyoy, Design Lead, approved the final visual design for
+Issue #31, including the Old Gold and Black theme, executive cover, and removal
+of visible Q1–Q10 labels. He authorized committing the eight approved files,
+pushing `make-it-yours`, and opening a draft pull request targeting `main`.
+Marking the pull request ready, merging, and closing Issue #31 require further
+authorization after the Review checkpoint.
 
 ---
 
 ## Style rules
 
-These are the house style. Until Make it yours, change a rule only for a
-reason the stakeholder gives; in Make it yours the look is the team's to
-change, with this file updated in the same commit.
+These are the Issue #31 shared style rules, applied consistently through the
+chart helpers, Streamlit theme, and named containers in `dashboard/style.css`.
 
 ### Page
 
-- Each screen opens with one sentence stating the main takeaway, then a row
+- Each analysis screen has its title and a short briefing question, followed
+  by one sentence stating the main takeaway, then a row
   of three or four headline numbers (`charts.kpi_row`), each shown against a
   comparison: last year, a target, or the average.
 - Then one section per framed question, in the order the stakeholder's
   decision needs them.
-- Filters sit in the sidebar and apply to the whole screen. Their defaults
-  show the most recent complete period.
+- Filters sit in the sidebar and apply to the whole screen. Customer state
+  defaults to All states; historical periods remain those defined in `spec.md`.
+- Number cards use white backgrounds, subtle borders, gold top rules, black
+  values, and comparison captions within each card. Headings, cards, and
+  sections share consistent spacing and one sans-serif type family.
+- Navigation carries Tucana Marketplace and The Delivery Promise. The active
+  page has a gold indicator and bold text; keyboard focus remains visible.
 - The cover page, where the app opens, is the exception to the rules above:
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
@@ -298,6 +346,9 @@ the chart with the team before building it, and add a row here.
 
 ### Words
 
+- Q1–Q10 references in this document, the specification, and tests are internal
+  traceability labels. The application omits them from all visible headings
+  and captions so the briefing reads as a business analytics product.
 - Every section's headline states its takeaway with the number, computed
   from the data: "The South earns 35% of sales", not "Sales by region"
   (`charts.headline`).
@@ -324,8 +375,16 @@ the chart with the team before building it, and add a row here.
 
 ### Color
 
-- One accent color for what the headline is about; neutral gray for
-  everything else; red only for a loss or a miss.
+- Old Gold `#9E7E38` replaces blue as the chart accent. It retains the same
+  emphasis roles, rather than implying good performance or a service target.
+- Black `#111111` carries headings, small labels, values, and reference lines.
+  Warm white `#F7F5F0` is the page and chart background; white is used for
+  number cards and the email panel. Sidebar background is `#EFEBE2`.
+- Neutral gray `#767676` supports comparison marks and remains visible against
+  the light chart background. Red `#B23B3B` remains reserved for loss or miss.
+- Gold is used for chart marks, borders, indicators, and the briefing button,
+  not small text on light backgrounds. The button uses black text on gold;
+  the black hero uses warm-white text. Focus indicators remain visible.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
 - Nothing decorative: no 3-D, no background images, gridlines only where
