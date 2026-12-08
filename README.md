@@ -1,26 +1,63 @@
-# Dashboard Template
+# The Delivery Promise
 
-A template for a Streamlit dashboard on the course PostgreSQL server: the
-connection already set up for Streamlit Community Cloud, a data layer, and a
-test suite.
+A delivery-performance dashboard for Camila Duarte, Head of Delivery
+Operations at Tucana Marketplace. It helps decide where and when to
+investigate adding delivery capacity before the holidays, and where
+promised delivery dates are not being kept.
 
 **Live app:** https://forest-team-12-dashboard-tucana.streamlit.app
 
 ---
 
-## Start a project from it
+## What it answers
 
-On GitHub, **Use this template → Create a new repository**, or ask Claude Code:
+The app opens on a cover page with the stakeholder's email, followed by one
+screen for each of the four questions in it.
 
-> *"Create a **public** GitHub repository called `<section>-team-<n>-dashboard` from the template `wfu-martin/dashboard-template`, and clone it here."*
+| Screen | Question | Headline finding |
+|---|---|---|
+| Promise Reliability | How often do we miss the promised date? | 6.77% of delivered orders arrived late (6,534 of 96,470). The median late order was 7 days late; 10% were more than 22 days late. |
+| Customer Impact | How much does being late hurt reviews? | Late orders average 2.27 stars against 4.29 on time, and 53.8% get 1 star against 6.6%. |
+| State Priorities | Which states are let down most? | Alagoas has the highest late rate (21.4%); São Paulo has the most late orders (1,820). The two top-five lists share no state. |
+| Seasonal Planning | When do we break the promise most? | A normal month is 4.44% late. The worst were March 2025 (19.0%), February 2025 (14.1%) and November 2024 (12.4%). |
+
+A **customer state** filter on Promise Reliability, Customer Impact and
+Seasonal Planning shows the same figures for any of the 21 states with at
+least 300 delivered orders.
+
+## How to read the numbers
+
+- The data is historical: orders from 4 September 2023 to 17 October 2025.
+  Monthly figures cover the 20 full months from January 2024 to August 2025.
+- **Late** means delivered after the date promised at checkout. Arriving on
+  the promised day is on time.
+- Each order counts one review, the latest one.
+- The dashboard shows where and when deliveries were late. It does not show
+  why, what extra capacity would cost, or what will happen this season.
+
+Full definitions are in [`spec.md`](spec.md).
+
+## Team
+
+| Name | Role |
+|---|---|
+| Elise Johnson | Delivery Lead |
+| Anna Trivette | Data Lead |
+| Esteban Cifuentes Coyoy | Design Lead |
+| Henry Hubbard | Spec Lead |
+| Joe Viscione | Pitch Lead |
+
+---
 
 ## Run it on your laptop
+
+You need the password for the `tucana` database on the course server.
 
 ```bash
 conda create -n dashboard python=3.12 -y
 conda activate dashboard
 pip install -r requirements.txt
-cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then fill in the password
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then fill in the connection details
 streamlit run streamlit_app.py
 ```
 
@@ -30,33 +67,24 @@ streamlit run streamlit_app.py
 pytest
 ```
 
-The connection tests run anywhere. The database tests skip until
-`.streamlit/secrets.toml` exists, and `tests/test_connection.py` fails until
-`database` names your team's database.
+The tests check the figures on screen against independent database queries.
+Tests that need the database are skipped until `.streamlit/secrets.toml`
+exists.
 
-## Deploy it on Streamlit Community Cloud
-
-You do this once, during the roadmap's hello-world deploy task; `/dashkit:build-next` walks you through it. After that, every merge to `main` redeploys the app.
-
-1. At [share.streamlit.io](https://share.streamlit.io), **Create app** → **Deploy a public app from GitHub**.
-2. Pick this repository, branch `main`, main file `streamlit_app.py`.
-3. **Advanced settings:** Python 3.12, and paste the contents of your `secrets.toml` into **Secrets**.
-4. Deploy, then paste the app's link at the top of this README.
+The live app runs on Streamlit Community Cloud and redeploys after every
+merge to `main`.
 
 ## What is where
 
 | Path | What it is |
 |---|---|
-| `streamlit_app.py` | The screens |
-| `dashboard/db.py` | Every connection setting, and why |
+| `streamlit_app.py` | The cover page and four screens |
+| `dashboard/db.py` | The database connection |
 | `dashboard/metrics.py` | One function per figure on screen |
-| `dashboard/charts.py` | Headlines, number tiles, and charts in the house style |
-| `.streamlit/config.toml` | The app's colors and font |
-| `tools/progress.py` | The two-line progress tracker the skills show |
-| `tests/` | The tests; `test_connection.py` proves the app reads your database |
-| `briefs/stakeholder-email.md` | Your stakeholder brief: one person, one decision, exactly 4 high-level business questions. Start the spec with `/dashkit:spec briefs/stakeholder-email.md` |
-| `spec.md` | What to build (written with `/dashkit:spec`) |
-| `design.md` | Each screen as drawn, and the style rules (screens drawn with `/dashkit:design`) |
-| `ROADMAP.md` | Phases and critical path (written with `/dashkit:roadmap`) |
+| `dashboard/charts.py` | Headlines, number tiles and charts |
+| `tests/` | The tests |
+| `briefs/stakeholder-email.md` | The stakeholder's request |
+| `spec.md` | What the dashboard must show, and metric definitions |
+| `design.md` | Screen layouts and style rules |
+| `ROADMAP.md` | Project phases |
 | `ROLES.md` | Who owns what |
-| `CLAUDE.md` | What Claude Code reads at the start of every session |

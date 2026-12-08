@@ -1,10 +1,10 @@
-# Project: <dashboard name>
+# Project: The Delivery Promise
 
-<One sentence: who the dashboard is for and the decision it helps them make.>
+For Tucana's Head of Delivery Operations, to decide where and when to add delivery capacity before the holidays and where to stop promising dates that can't be kept.
 
 | | |
 |---|---|
-| Stakeholder | <name and role, from the brief> |
+| Stakeholder | Camila Duarte, Head of Delivery Operations, Tucana Marketplace |
 | Database | `tucana` on the course server |
 | Spec | `spec.md` (the source of truth for what to build) |
 | Design | `design.md` (each screen as drawn, and the style rules) |
