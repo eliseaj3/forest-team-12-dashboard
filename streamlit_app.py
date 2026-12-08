@@ -65,7 +65,7 @@ def cover():
         with st.container(key="hero-scene"):
             st.html(art.cover_scene())
         st.markdown("TUCANA MARKETPLACE · MSBA TEAM")
-        st.title("The Delivery Promise")
+        st.title("The Delivery Promise", anchor=False)
         st.write(
             "An executive briefing on delivery reliability, customer experience, "
             "and investigation priorities."
@@ -161,7 +161,7 @@ def promise_reliability(state, place):
     )
     tiles = [
         {"label": "Late share", "value": share, "kind": "percent_precise",
-         "comparison": f"vs {1-share:.2%} on time"},
+         "comparison": f"vs {1-share:.1%} on time"},
     ]
     delays = load_delays(state).dropna(
         subset=["late_orders", "median_days_late", "p90_days_late"]
@@ -182,7 +182,7 @@ def promise_reliability(state, place):
     charts.kpi_row(tiles)
     charts.headline(
         f"{late:,} of {delivered:,} delivered orders are late.",
-        f"{scope} Arriving on the promised day is on time.",
+        f"{place} · {FULL_PERIOD} · arriving on the promised day is on time.",
     )
     st.write(
         "Orders without an actual delivery date are excluded because "
@@ -195,7 +195,7 @@ def promise_reliability(state, place):
     charts.headline(
         f"Median delay is {median_text}; "
         f"the 90th-percentile delay is {p90_text}.",
-        f"{scope} Late orders only; calendar days past the promised date.",
+        f"{place} · {FULL_PERIOD} · late orders only; calendar days past the promised date.",
     )
     comparison = pd.DataFrame({
         "measure": ["Median delay", "90th-percentile delay"],
@@ -286,9 +286,10 @@ def customer_impact(state, place):
 
     timeliness = ["On time", "Late"]
     charts.headline(
-        f"Late orders score {charts.fmt(late_score, 'score')} stars "
-        f"against {on_time_text} on time.",
-        "Average review score, 0–5 stars.",
+        # The gap between the two scores as shown, so the figures add up.
+        f"Being late costs {round(on_time_score, 2) - round(late_score, 2):.2f} "
+        "stars per review on average.",
+        f"Average review score, 0–5 stars · {review_scope(place)}",
     )
     charts.show(charts.ordered_bar(
         pd.DataFrame({"group": timeliness, "score": [on_time_score, late_score]}),
@@ -298,7 +299,7 @@ def customer_impact(state, place):
     charts.headline(
         f"{charts.fmt(late_one_star, 'percent')} of late orders get a 1-star "
         f"review, against {charts.fmt(on_time_one_star, 'percent')} on time.",
-        "Share of reviewed orders whose latest review is 1 star.",
+        f"{review_scope(place)} Share of reviewed orders whose latest review is 1 star.",
     )
     charts.show(charts.ordered_bar(
         pd.DataFrame({"group": timeliness, "share": [on_time_one_star, late_one_star]}),
@@ -312,14 +313,14 @@ def customer_impact(state, place):
     by_band = bands.set_index("band")["avg_review_score"]
     if {"On time", "8+ days late"} <= set(by_band.index):
         q5_takeaway = (
-            f"Review scores change from {charts.fmt(by_band['On time'], 'score')} "
+            f"Review scores fall from {charts.fmt(by_band['On time'], 'score')} "
             f"to {charts.fmt(by_band['8+ days late'], 'score')} as lateness grows."
         )
     else:
         q5_takeaway = "Review scores by how late the order arrived."
     charts.headline(
         q5_takeaway,
-        "Average review score by days past the promised date, 0–5 stars.",
+        f"Average review score by days past the promised date, 0–5 stars · {review_scope(place)}",
     )
     charts.show(charts.ordered_bar(
         bands, "band", "avg_review_score", "score", maximum=5, height=400,
@@ -410,7 +411,7 @@ def state_priorities():
                 reference=(overall, f"Overall {overall:.1%}") if question == "Q6" else None,
             ))
     shared_names = ", ".join(metrics.STATE_NAMES[state] for state in sorted(shared))
-    st.info("Shared states: " + (shared_names or "None — the two top-five lists do not overlap."))
+    st.markdown("Shared states: " + (shared_names or "None — the two top-five lists do not overlap."))
     st.caption(
         "These rankings identify investigation priorities. They do not establish the cause "
         "of delays or prove that additional capacity is the solution."
@@ -531,8 +532,9 @@ def seasonal_planning(state=None, place="All states"):
     listed = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
     charts.headline(
         f"{listed} ran furthest above the {normal_text} normal month.",
-        "Share of delivered orders that arrived after the promised date, per "
-        "order month; the dashed line is the normal (median) month.",
+        f"{place} · {MONTHLY_PERIOD} · share of delivered orders that arrived "
+        "after the promised date, per order month; the dashed line is the "
+        "normal (median) month.",
     )
     # AC-14: a thin month (one state chosen) has no value and is marked in grey.
     thin = data[data["thin"]]
@@ -562,7 +564,8 @@ def seasonal_planning(state=None, place="All states"):
     by_month = volume.set_index("month")["change"]
     charts.headline(
         volume_takeaway(chronological, by_month),
-        "Orders placed in each month against the average of the 3 months before "
+        f"{place} · {MONTHLY_PERIOD} · orders placed in each month against "
+        "the average of the 3 months before "
         "it, so the first comparison is April 2024. A surge is +25% or more.",
     )
     charts.show(charts.monthly_lines(
@@ -601,8 +604,9 @@ def seasonal_planning(state=None, place="All states"):
         charts.headline(
             f"Checkout kept promising {span(promised)} days while delivery {verb} "
             f"{span(actual)} days in the highlighted months{tail}.",
-            "Median days from order to delivery, and median days promised at "
-            "order, per order month. Two separate medians, not days late.",
+            f"{place} · {MONTHLY_PERIOD} · median days from order to delivery, "
+            "and median days promised at order, per order month. Two separate "
+            "medians, not days late.",
         )
     charts.show(charts.monthly_lines(
         days,

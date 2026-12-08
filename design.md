@@ -149,7 +149,7 @@ CAPTION: Historical database results; selected state; delivered orders.
 
 THREE TILES
 Late share: 6.77%       Median: 7 days          90th percentile: 22 days
-vs 93.23% on time      vs 22-day 90th pctl     vs 7-day median
+vs 93.2% on time       vs 22-day 90th pctl     vs 7-day median
 
 Q1: 6,534 of 96,470 delivered orders are late.
     Supporting denominator; no redundant on-time-versus-late chart.
@@ -179,9 +179,10 @@ THREE TILES
 Late review score: 2.27   Late 1-star share: 53.8%   8+ days score: 1.70
 vs 4.29 on time          vs 6.6% on time             vs 4.29 on time
 
-Q3: On time 4.29 / Late 2.27 — compact horizontal bars, 0–5 stars.
+Q3: Being late costs 2.02 stars per review on average.
+    On time 4.29 / Late 2.27 — compact horizontal bars, 0–5 stars.
 Q4: On time 6.6% / Late 53.8% — compact percentage bars.
-Q5: Review scores change from 4.29 to 1.70 as lateness grows.
+Q5: Review scores fall from 4.29 to 1.70 as lateness grows.
     LARGE FULL-WIDTH ORDERED HORIZONTAL BAR CHART, 0–5 stars.
     On time        ===================== 4.29
     1–3 days late  ================      3.29
