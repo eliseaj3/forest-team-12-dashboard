@@ -978,16 +978,16 @@ def test_ac10_screen4_reconciles(screen4, volume_change_by_month):
     for month in HIGHLIGHTS:
         expected = volume_change_by_month[month]
         sign = "+" if round(expected) > 0 else "\u2212" if round(expected) < 0 else ""
-        assert f"{_month_name(month)} {sign}{abs(round(expected))}%" in text_on_screen, month
+        assert f"{_month_name(month)} ({sign}{abs(round(expected))}%)" in text_on_screen, month
 
 
 def test_ac10_screen4_shows(screen4):
     """November 2024 +71%, February 2025 -1%, March 2025 +10%; January-May labelled launch ramp-up."""
     spec, lines = _chart_with(screen4, Q9_LINE)
     text_on_screen = _main_text(screen4)
-    assert "November 2024 +71%" in text_on_screen
-    assert "February 2025 \u22121%" in text_on_screen
-    assert "March 2025 +10%" in text_on_screen
+    assert "November 2024 (+71%)" in text_on_screen
+    assert "February 2025 (\u22121%)" in text_on_screen
+    assert "March 2025 (+10%)" in text_on_screen
     assert "launch ramp-up" in _labels(spec).lower()
     assert "launch ramp-up" in text_on_screen.lower()
 
@@ -1136,3 +1136,71 @@ def test_ac12_only_filter_shows(app):
         if screen != "State Priorities":
             assert _state_filter(app).value == ALL_STATES, screen
             assert _state_filter(app).options[0] == ALL_STATES
+
+
+# ---------------------------------------------------------------------------
+# Issues #58 and #59 (final review): the Q9 and Q10 headlines state their answer
+# (AC-15, AC-16).
+
+def _subheaders(app):
+    return [element.value for element in app.main.get("subheader")]
+
+
+def _one_subheader(app, *phrases):
+    found = [s for s in _subheaders(app) if all(p in s for p in phrases)]
+    assert len(found) == 1, f"Screen 4 must show one headline with {phrases!r}: {_subheaders(app)}"
+    return found[0]
+
+
+def test_ac15_volume_headline_names_surge(screen4):
+    """November 2024 +71% is a surge; February 2025 −1% and March 2025 +10% ran late without one."""
+    assert _one_subheader(screen4, "order surge") == (
+        "November 2024 (+71%) came with an order surge, while February 2025 (−1%) "
+        "and March 2025 (+10%) ran late without one."
+    )
+
+
+def test_ac15_volume_headline_chosen_state(screen4):
+    """São Paulo's highlighted months all rose by less than +25%: none was a surge."""
+    _state_filter(screen4).set_value("São Paulo").run()
+    assert not screen4.exception
+    assert _one_subheader(screen4, "order surge") == (
+        "February 2025 (−4%), March 2025 (+12%) and August 2025 (+11%) "
+        "ran late without an order surge."
+    )
+
+
+def test_ac16_headline_says_promise_held(screen4):
+    """Checkout kept promising 22–25 days while delivery slowed to 13–14 days, from 10 in October 2024."""
+    assert _one_subheader(screen4, "Checkout kept promising") == (
+        "Checkout kept promising 22–25 days while delivery slowed to 13–14 days "
+        "in the highlighted months, from 10 days in October 2024."
+    )
+
+
+def test_ac16_headline_chosen_state(screen4):
+    """With São Paulo chosen, the headline uses São Paulo's own months and medians."""
+    _state_filter(screen4).set_value("São Paulo").run()
+    assert not screen4.exception
+    spec, lines = _chart_with(screen4, Q10_PROMISED)
+    focus = _focus(spec)
+    promised = _points(lines[Q10_PROMISED])
+    actual = _points(lines[Q10_ACTUAL])
+
+    def days(value):
+        return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
+
+    def span(values):
+        low, high = days(min(values)), days(max(values))
+        return low if low == high else f"{low}–{high}"
+
+    reference = str(pd.Period(focus[0], freq="M") - 1)
+    month = pd.Period(reference, freq="M").strftime("%B %Y")
+    peak_actual = [actual[m] for m in focus]
+    expected_start = (
+        f"Checkout kept promising {span([promised[m] for m in focus])} days while delivery "
+    )
+    headline = _one_subheader(screen4, "Checkout kept promising")
+    assert headline.startswith(expected_start)
+    assert f"{span(peak_actual)} days in the highlighted months" in headline
+    assert f"{days(actual[reference])} days in {month}" in headline
