@@ -436,6 +436,36 @@ def _days_text(value):
     return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
 
 
+SURGE = 0.25  # AC-15: a volume change of +25% or more is an order surge
+
+
+def _listed(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" and {items[-1]}"
+
+
+def volume_takeaway(months, by_month):
+    """AC-15: say which of the worst months came with an order surge."""
+    def named(month):
+        return f"{month:%B %Y} ({charts.fmt(by_month[month], 'change')})"
+
+    valued = [m for m in months if pd.notna(by_month.get(m))]
+    surge = [named(m) for m in valued if by_month[m] >= SURGE]
+    calm = [named(m) for m in valued if by_month[m] < SURGE]
+    if surge and calm:
+        text = (f"{_listed(surge)} came with an order surge, while "
+                f"{_listed(calm)} ran late without one.")
+    elif surge:
+        text = f"{_listed(surge)} {'all ' if len(surge) > 1 else ''}came with an order surge."
+    elif calm:
+        text = f"{_listed(calm)} ran late without an order surge."
+    else:
+        return "The worst months have no volume comparison."
+    missing = [f"{m:%B %Y}" for m in months if m not in valued]
+    if missing:
+        text += f" {_listed(missing)}: no volume comparison."
+    return text
+
+
 MONTHLY_PERIOD = "Jan 2024–Aug 2025"
 MONTHLY_SCOPE = (
     f"{MONTHLY_PERIOD} · 20 full order months · delivered orders, by the month "
@@ -530,15 +560,10 @@ def seasonal_planning(state=None, place="All states"):
         change=lambda f: f["volume_change_pct"] / 100,
     )
     by_month = volume.set_index("month")["change"]
-    parts = [
-        f"{month:%B %Y} " + (charts.fmt(by_month[month], "change")
-                             if pd.notna(by_month.get(month)) else "no value")
-        for month in chronological
-    ]
     charts.headline(
-        "Order volume versus the previous 3 months: " + ", ".join(parts) + ".",
+        volume_takeaway(chronological, by_month),
         "Orders placed in each month against the average of the 3 months before "
-        "it, so the first comparison is April 2024.",
+        "it, so the first comparison is April 2024. A surge is +25% or more.",
     )
     charts.show(charts.monthly_lines(
         volume,
@@ -565,11 +590,17 @@ def seasonal_planning(state=None, place="All states"):
             _days_text(values.min()) if values.min() == values.max()
             else f"{_days_text(values.min())}–{_days_text(values.max())}"
         )
-        base = (f", from {_days_text(by_days.at[reference, 'median_actual_days'])} "
-                f"in {reference:%B}" if reference in shown else "")
+        # AC-16: say the promise held while delivery slowed (or did not).
+        verb, tail = "took", ""
+        if reference in shown:
+            before = by_days.at[reference, "median_actual_days"]
+            slowed = actual.max() > before
+            verb = "slowed to" if slowed else "took"
+            tail = (f", {'from' if slowed else 'against'} {_days_text(before)} days "
+                    f"in {reference:%B %Y}")
         charts.headline(
-            f"Delivery took a median {span(actual)} days in the highlighted "
-            f"months{base}; promised windows were {span(promised)} days.",
+            f"Checkout kept promising {span(promised)} days while delivery {verb} "
+            f"{span(actual)} days in the highlighted months{tail}.",
             "Median days from order to delivery, and median days promised at "
             "order, per order month. Two separate medians, not days late.",
         )
