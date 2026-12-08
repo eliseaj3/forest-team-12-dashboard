@@ -65,8 +65,8 @@ def test_kpi_row_shows_each_tile_with_its_comparison():
     assert app.metric[0].delta == "+$13 vs last year"
 
 
-def test_launch_shading_preserves_gold_and_meets_graphical_contrast():
-    """PR #52: gold must retain at least 3:1 contrast over launch shading."""
+def test_launch_shading_preserves_accent_and_meets_graphical_contrast():
+    """PR #52: the accent must retain at least 3:1 contrast over launch shading."""
     data = pd.DataFrame({
         "month": pd.to_datetime(["2024-01-01", "2024-02-01"]),
         "late_share": [0.05, 0.07],
@@ -75,7 +75,7 @@ def test_launch_shading_preserves_gold_and_meets_graphical_contrast():
         data, [{"column": "late_share", "label": "Monthly late share",
                 "color": charts.ACCENT}], "percent",
     )
-    assert fig.data[0].line.color == "#9E7E38"
+    assert fig.data[0].line.color == "#C2510C"
     shading = fig.layout.shapes[0]
 
     def rgb(color):

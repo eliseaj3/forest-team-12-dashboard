@@ -53,3 +53,26 @@ def test_briefing_button_and_return_to_cover_preserve_state(engine, monkeypatch)
         assert next(m.value for m in app.metric if m.label == "Late share") == "4.49%"
     finally:
         st.cache_data.clear()
+
+
+def _deliveries(app) -> int:
+    """How many full-screen box deliveries the page is playing."""
+    return sum('class="delivery"' in element.proto.body for element in app.get("html"))
+
+
+def test_box_delivery_plays_on_page_changes_only(engine, monkeypatch):
+    monkeypatch.setattr(db, "get_engine", lambda: engine)
+    st.cache_data.clear()
+    try:
+        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=60).run()
+        assert _deliveries(app) == 0  # opening the app
+        app.button(key="begin-briefing").click().run()
+        assert _deliveries(app) == 1
+        app.sidebar.selectbox[0].set_value("São Paulo").run()
+        assert _deliveries(app) == 0  # choosing a state
+        for screen in [*ANALYSIS_SCREENS[1:], "Cover"]:
+            app.sidebar.radio[0].set_value(screen).run()
+            assert not app.exception
+            assert _deliveries(app) == 1, screen
+    finally:
+        st.cache_data.clear()

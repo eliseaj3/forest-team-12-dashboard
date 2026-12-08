@@ -3,13 +3,14 @@
 # is the team's to change in Make it yours.
 [theme]
 base = "light"
-primaryColor = "#9E7E38"
+primaryColor = "#C2510C"
 backgroundColor = "#F7F5F0"
 secondaryBackgroundColor = "#EFEBE2"
 textColor = "#111111"
 font = "sans serif"
 
 [theme.sidebar]
-backgroundColor = "#EFEBE2"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#111111"
+primaryColor = "#FFCB2E"
+backgroundColor = "#07392C"
+secondaryBackgroundColor = "#0A6148"
+textColor = "#F7F5F0"
