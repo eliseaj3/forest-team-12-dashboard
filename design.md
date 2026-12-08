@@ -5,8 +5,10 @@ chart follows. `/dashkit:design` drew the screens from `spec.md` and built
 the prototype, retired in Issue #29; `/dashkit:review-dashboard` checks the
 finished app against this file. The rules live in code in `dashboard/charts.py` and
 `.streamlit/config.toml`, with page presentation in `dashboard/style.css`;
-change a rule here and there together. Issue #31 implements the Design Lead's
-approved Make it yours design; draft pull-request review is the next checkpoint.
+change a rule here and there together. The artwork is in `dashboard/art.py`.
+Issue #31 set the executive-briefing design. A second Make it yours round,
+proposed by Henry Hubbard, gives it a Brazil identity and the box delivery; it
+merges only with the Design Lead's approval on its pull request.
 
 ---
 
@@ -98,16 +100,17 @@ screens are the four analysis screens, with this approved cover exception.
   capacity solution. No forecasts, costs, seller/category/product views,
   sub-state geography, extra filters, or drill-downs are introduced.
 
-### Cover — approved Issue #31 design
+### Cover — Brazil identity
 
 ```text
-SIDEBAR                         MAIN — BLACK HERO WITH GOLD TOP RULE
+SIDEBAR (FOREST GREEN)          MAIN — FOREST-GREEN HERO; ART ON THE RIGHT
 Tucana Marketplace              TUCANA MARKETPLACE · MSBA TEAM
 The Delivery Promise            The Delivery Promise
                                 An executive briefing on delivery reliability,
 Cover [default]                  customer experience, and investigation priorities.
-Promise Reliability             [Begin the briefing →]
-Customer Impact
+Promise Reliability             [Begin the briefing →]   (yellow button)
+Customer Impact                 ART: toucan carrying a Tucana box past the sun,
+                                Rio-style hills, bay, promenade waves
 State Priorities                WHITE READING PANEL ON WARM-WHITE PAGE
 Seasonal Planning               Stakeholder brief
                                 [Complete original email, headers and signature]
@@ -118,11 +121,25 @@ opens the first analysis screen, Promise Reliability. The email is read directly
 from `briefs/stakeholder-email.md` and rendered without rewriting, abbreviation,
 or an expander. The cover does not query the database. Returning to the cover
 retains the chosen state; beginning again restores it on Promise Reliability.
+On a narrow screen the art sits under the button.
 
-### 1. Promise Reliability — approved Issue #31 design
+### Box delivery and route — every page
+
+- **Box delivery:** each page change plays a full-screen transition. The toucan
+  flies in, drops a box and leaves; the box opens and its light becomes the
+  next page. From the cover it takes 2.8 seconds; between pages, and back to
+  the cover, 1.7 seconds. It plays while the numbers load. Opening the app or
+  choosing a state does not play it.
+- **Delivery route:** each analysis screen opens with a line of four stops, *How
+  often? → Why it matters → Where? → When?* A small box slides to the current
+  stop once the full-screen delivery clears. It shows place in the story, never
+  a measure.
+- A viewer whose device asks for reduced motion sees neither animation.
+
+### 1. Promise Reliability
 
 ```text
-WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+DELIVERY ROUTE; WARM-WHITE PAGE; BLACK TEXT; ORANGE CHART EMPHASIS; WHITE CARDS
 TITLE: Promise Reliability
 BRIEFING QUESTION: How often do we break our promises?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
@@ -147,10 +164,10 @@ Q2: Median delay is 7 days; the 90th-percentile delay is 22 days.
 For São Paulo the tiles become 4.49%, 5 days, 17 days and Q1 shows
 1,820 of 40,494. Every supporting value and explanation follows the filter.
 
-### 2. Customer Impact — approved Issue #31 design
+### 2. Customer Impact
 
 ```text
-WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+DELIVERY ROUTE; WARM-WHITE PAGE; BLACK TEXT; ORANGE CHART EMPHASIS; WHITE CARDS
 TITLE: Customer Impact
 BRIEFING QUESTION: Why does it matter?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
@@ -175,10 +192,10 @@ Q5: Review scores change from 4.29 to 1.70 as lateness grows.
 Q5 keeps twice the chart height of Q3/Q4. Scores and shares are recomputed
 for the chosen state; São Paulo shows 4.32 on time versus 2.55 late.
 
-### 3. State Priorities — approved Issue #31 design
+### 3. State Priorities
 
 ```text
-WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+DELIVERY ROUTE; WARM-WHITE PAGE; BLACK TEXT; ORANGE CHART EMPHASIS; WHITE CARDS
 TITLE: State Priorities
 BRIEFING QUESTION: Where are the problems concentrated?
 SIDEBAR: Navigation | All states ranked; NO customer-state filter
@@ -207,10 +224,10 @@ Full state names appear in headlines, tiles and chart labels. For any
 future snapshot with overlap, matching labels explicitly say “In both top
 fives”; a state keeps the same color across the two charts.
 
-### 4. Seasonal Planning — approved Issue #31 design
+### 4. Seasonal Planning
 
 ```text
-WARM-WHITE PAGE; BLACK TEXT; GOLD CHART EMPHASIS; WHITE NUMBER CARDS
+DELIVERY ROUTE; WARM-WHITE PAGE; BLACK TEXT; ORANGE CHART EMPHASIS; WHITE CARDS
 TITLE: Seasonal Planning
 BRIEFING QUESTION: When do the problems intensify?
 SIDEBAR: Navigation | Customer state: All states [21 full-name options]
@@ -284,30 +301,29 @@ unchanged.
 ## Make it yours
 
 We want Camila to feel confident, prepared, and equipped to make an
-evidence-based case to leadership. We chose “Tucana Marketplace — The Delivery
-Promise” as an executive briefing, with a black-and-gold opening and light
-analysis screens. Old Gold and Black give our MSBA team's project a distinctive
-identity, while restrained gold highlights, readable labels, and consistent
-number cards keep the evidence clear during her five-minute leadership slot.
-The four-screen story moves from how often promises are broken, through customer
-experience, to states and periods deserving further investigation. We preserve
-the original stakeholder email and all existing calculations and controls;
-we do not present rankings or review associations as proven causes or solutions.
-The palette is Wake Forest-inspired, without official logos or a claim that
-Tucana is affiliated with the university.
+evidence-based case to leadership. “Tucana Marketplace — The Delivery Promise”
+is an executive briefing, and its four-screen story moves from how often
+promises are broken, through customer experience, to the states and periods
+deserving further investigation.
 
-Esteban Cifuentes Coyoy, Design Lead, approved the final visual design for
-Issue #31, including the Old Gold and Black theme, executive cover, and removal
-of visible Q1–Q10 labels. He authorized committing the eight approved files,
-pushing `make-it-yours`, and opening a draft pull request targeting `main`.
-Marking the pull request ready, merging, and closing Issue #31 require further
-authorization after the Review checkpoint.
+Its identity is Brazilian, because Tucana's customers are. Tucana is also the
+toucan constellation, so a toucan delivers the briefing: it carries a box on
+the cover and drops one to open every page. A small box then moves along the
+route at the top of each screen, so leadership can see where they are in
+Camila's five minutes. The art stays on the cover, the transition and the
+route; the charts stay plain.
+
+We preserve the original stakeholder email and all existing calculations and
+controls. We do not present rankings or review associations as proven causes or
+solutions. The first round (Issue #31, led by Esteban Cifuentes Coyoy) set the
+briefing format, cover and number cards in black and gold; this round, proposed
+by Henry Hubbard, keeps that format and replaces the black and gold.
 
 ---
 
 ## Style rules
 
-These are the Issue #31 shared style rules, applied consistently through the
+These are the shared style rules, applied consistently through the
 chart helpers, Streamlit theme, and named containers in `dashboard/style.css`.
 
 ### Page
@@ -320,11 +336,11 @@ chart helpers, Streamlit theme, and named containers in `dashboard/style.css`.
   decision needs them.
 - Filters sit in the sidebar and apply to the whole screen. Customer state
   defaults to All states; historical periods remain those defined in `spec.md`.
-- Number cards use white backgrounds, subtle borders, gold top rules, black
+- Number cards use white backgrounds, subtle borders, green top rules, black
   values, and comparison captions within each card. Headings, cards, and
   sections share consistent spacing and one sans-serif type family.
 - Navigation carries Tucana Marketplace and The Delivery Promise. The active
-  page has a gold indicator and bold text; keyboard focus remains visible.
+  page has a yellow indicator and bold text; keyboard focus remains visible.
 - The cover page, where the app opens, is the exception to the rules above:
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
@@ -375,22 +391,24 @@ the chart with the team before building it, and add a row here.
 
 ### Color
 
-- Old Gold `#9E7E38` replaces blue as the chart accent. It retains the same
-  emphasis roles, rather than implying good performance or a service target.
+- Toucan-beak orange `#C2510C` is the chart accent. It marks what the headline
+  is about, mostly late orders. Green stays off the charts because it reads as
+  good performance.
 - Black `#111111` carries headings, small labels, values, and reference lines.
   Warm white `#F7F5F0` is the page and chart background; white is used for
-  number cards and the email panel. Sidebar background is `#EFEBE2`.
+  number cards and the email panel.
+- Forest green `#07392C` is the sidebar and cover background, with warm-white
+  text. Leaf green `#0A6148` is the selected page, card top rules and the
+  travelled route. Sun yellow `#FFCB2E` is the cover button (black text) and the
+  sidebar's indicators, never text on a light background.
 - Neutral gray `#767676` supports comparison marks and remains visible against
   the light chart background. Red `#B23B3B` remains reserved for loss or miss.
-- January–May launch shading uses neutral gray at 13% opacity. Its rounded
-  blended background is `#E6E4E0`, giving unchanged Old Gold lines about
-  3.01:1 contrast (at least 3:1). The 45% thin-month shading is unchanged.
-- Gold is used for chart marks, borders, indicators, and the briefing button,
-  not small text on light backgrounds. The button uses black text on gold;
-  the black hero uses warm-white text. Focus indicators remain visible.
+- January–May launch shading uses neutral gray at 13% opacity, over which the
+  accent line keeps at least 3:1 contrast. The 45% thin-month shading is
+  unchanged. Focus indicators remain visible.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Nothing decorative: no 3-D, no background images, gridlines only where
+- Nothing decorative on a chart: no 3-D, no background images, gridlines only where
   reading a value needs them.
 
 ### When there is nothing to show

@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, db, metrics
+from dashboard import art, charts, db, metrics
 
 st.set_page_config(page_title="The Delivery Promise · Tucana Marketplace", layout="wide")
 
@@ -38,9 +38,32 @@ def begin_briefing():
     st.session_state["screen"] = SCREENS[0]
 
 
+def delivery_route(screen):
+    """Deliver each new page in a box, and show its place among the four screens.
+
+    Both play only when the page changes, so opening the app or choosing a
+    state does not set them off.
+    """
+    stop = SCREENS.index(screen) if screen in SCREENS else -1
+    last, start = st.session_state.get("route", (-1, -1))
+    arrived = stop != last
+    if arrived:
+        last, start = stop, last
+        st.session_state["route"] = (last, start)
+    pace = art.OPENING if start < 0 else art.BETWEEN
+    # Always drawn, so the page below keeps its place when the box has gone.
+    with st.container(key="delivery"):
+        if arrived:
+            st.html(art.delivery(pace))
+    if stop >= 0:
+        st.html(art.route(start, stop, pace))
+
+
 def cover():
     """The original brief is rendered directly, never copied or rewritten."""
     with st.container(key="cover-hero"):
+        with st.container(key="hero-scene"):
+            st.html(art.cover_scene())
         st.markdown("TUCANA MARKETPLACE · MSBA TEAM")
         st.title("The Delivery Promise")
         st.write(
@@ -580,6 +603,8 @@ with st.sidebar.container(key="sidebar-brand"):
     st.markdown("**Tucana Marketplace**")
     st.caption("The Delivery Promise")
 screen = st.sidebar.radio("Navigation", ["Cover", *SCREENS], key="screen")
+# Before any query, so the delivery plays while the numbers load.
+delivery_route(screen)
 state, place = state_filter() if screen in FILTERED_SCREENS else (None, ALL_STATES)
 if screen == "Cover":
     cover()

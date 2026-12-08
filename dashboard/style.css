@@ -1,60 +1,116 @@
-/* Use named Streamlit containers so presentation stays separate from metrics. */
+/* Use named Streamlit containers so presentation stays separate from metrics.
+   Palette: forest #07392C, leaf #0A6148, sun #FFCB2E, beak #C2510C (the chart
+   accent), bay #1B3F91, ink #111111, warm white #F7F5F0. */
+
+/* Cover */
 .st-key-cover-hero {
-    background: #111111;
+    position: relative;
+    overflow: hidden;
+    justify-content: center;
+    min-height: 29rem;
+    background: #07392C;
     color: #F7F5F0;
-    border-top: 5px solid #9E7E38;
-    border-radius: 12px;
-    padding: clamp(1.5rem, 4vw, 3.5rem);
+    border-radius: 14px;
+    padding: clamp(1.5rem, 4vw, 3.25rem);
+    padding-bottom: 8rem;
     margin-bottom: 1.5rem;
+}
+.st-key-cover-hero > div { position: relative; z-index: 1; }
+.st-key-cover-hero > div:has(.scene), .st-key-hero-scene { position: absolute; inset: 0; z-index: 0; }
+.st-key-hero-scene div { position: static; }
+.scene {
+    position: absolute; inset: 0; width: 100%; height: 100%; max-width: none;
+    object-fit: cover; object-position: right bottom;
 }
 .st-key-cover-hero h1 {
     color: #F7F5F0;
-    font-size: clamp(2.3rem, 5vw, 4rem);
-    line-height: 1.1;
+    font-size: clamp(2.5rem, 5.4vw, 4.4rem);
+    line-height: 1.02;
     letter-spacing: -0.035em;
+    max-width: 8.5em;
     padding-bottom: 0.75rem;
 }
-.st-key-cover-hero p { color: #F7F5F0; max-width: 46rem; line-height: 1.65; }
+.st-key-cover-hero p { color: #F7F5F0; max-width: 25rem; line-height: 1.6; }
 .st-key-begin-briefing button {
-    background: #9E7E38;
+    background: #FFCB2E;
     color: #111111;
-    border: 2px solid #9E7E38;
+    border: 2px solid #FFCB2E;
     font-weight: 700;
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
     min-height: 3rem;
 }
-.st-key-begin-briefing button p { color: #111111; }
-.st-key-begin-briefing button:hover {
-    background: #B79850;
-    border-color: #B79850;
-    color: #111111;
-}
-.st-key-begin-briefing button:focus-visible {
-    outline: 3px solid #F7F5F0;
-    outline-offset: 4px;
-}
+.st-key-begin-briefing button p { color: #111111; font-weight: 700; }
+.st-key-begin-briefing button:hover { background: #FFDC70; border-color: #FFDC70; color: #111111; }
+.st-key-begin-briefing button:focus-visible { outline: 3px solid #F7F5F0; outline-offset: 4px; }
 .st-key-stakeholder-brief {
     background: #FFFFFF;
     color: #111111;
     padding: clamp(1.25rem, 3vw, 2.5rem);
-    border-radius: 12px;
+    border-radius: 14px;
 }
 .st-key-stakeholder-brief p { max-width: 75ch; line-height: 1.75; white-space: pre-line; }
 .st-key-stakeholder-brief h3 { color: #111111; }
-.st-key-sidebar-brand { border-bottom: 2px solid #9E7E38; padding-bottom: 1rem; }
-.st-key-sidebar-brand p { color: #111111; }
+
+/* Sidebar */
+.st-key-sidebar-brand { border-bottom: 3px solid #FFCB2E; padding-bottom: 1rem; }
+.st-key-sidebar-brand p { color: #F7F5F0; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { opacity: 1; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color: #D5E2DA; }
+.st-key-screen label:not(:has(input:checked)) > div > div:first-child { background: #D5E2DA; border-color: #D5E2DA; }
 .st-key-screen label { padding: 0.4rem 0.6rem; border-left: 3px solid transparent; }
 .st-key-screen label:has(input:checked) {
-    border-left-color: #9E7E38;
-    background: #F7F5F0;
+    border-left-color: #FFCB2E;
+    background: #0A6148;
     font-weight: 700;
 }
-.st-key-screen label:has(input:focus-visible) { outline: 2px solid #111111; }
+.st-key-screen label:has(input:focus-visible) { outline: 2px solid #F7F5F0; }
+
+/* Number cards */
 .st-key-kpi-0, .st-key-kpi-1, .st-key-kpi-2, .st-key-kpi-3 {
     background: #FFFFFF;
     color: #111111;
-    border-top: 3px solid #9E7E38;
+    border-top: 4px solid #0A6148;
     padding: 1rem;
     min-height: 11rem;
     margin: 0.5rem 0 1.25rem;
+}
+
+/* Delivery route: where this screen sits in the four-stop story */
+.route { position: relative; padding-top: 3.1rem; }
+.route .road, .route .travelled {
+    position: absolute; top: 2.5rem; left: 0; height: 4px; border-radius: 2px;
+}
+.route .road { width: 100%; background: #D9D4C7; }
+.route .travelled { width: var(--to); background: #0A6148; animation: travel 0.9s ease-in-out var(--wait) backwards; }
+.route .parcel {
+    position: absolute; top: 0.1rem; left: var(--to); width: 3rem; height: 2.4rem;
+    transform: translateX(-50%); animation: ride 0.9s ease-in-out var(--wait) backwards;
+}
+.route ol { display: flex; list-style: none; margin: 0; padding: 0; }
+.route li { flex: 1; margin: 0; padding: 0; text-align: center; font-size: 0.9rem; color: #5A5A5A; }
+.route li.done { color: #0A6148; }
+.route li.here { color: #111111; font-weight: 700; }
+@keyframes ride { from { left: var(--from); } }
+@keyframes travel { from { width: var(--from); } }
+
+/* Transition between pages; the flight itself is animated in art.py */
+div:has(> .st-key-delivery), .st-key-delivery { position: absolute; }
+.delivery {
+    position: fixed; inset: 0; z-index: 1000000; pointer-events: none;
+    background: #07392C; animation: clear var(--fade-for) ease-out var(--fade-at) forwards;
+}
+.delivery .flight {
+    display: block; width: 100%; height: 100%; max-width: none;
+    object-fit: cover; object-position: center bottom;
+}
+@keyframes clear { to { opacity: 0; visibility: hidden; } }
+
+@media (max-width: 900px) {
+    /* No room beside the title, so the scene sits under the button. */
+    .st-key-cover-hero { padding-bottom: 17rem; }
+    .scene { top: auto; height: 16rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .delivery { display: none; }
+    .route .parcel, .route .travelled { animation: none; }
 }
