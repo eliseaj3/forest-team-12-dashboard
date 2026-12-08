@@ -7,12 +7,17 @@ Rule for a public app on a shared login: no box where a viewer can type SQL.
 Filters (dropdowns, sliders, dates) pass values to the queries as parameters.
 """
 
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
 from dashboard import charts, db, metrics
 
-st.set_page_config(page_title="Tucana delivery promises", layout="wide")
+st.set_page_config(page_title="The Delivery Promise · Tucana Marketplace", layout="wide")
+
+ROOT = Path(__file__).resolve().parent
+st.html(ROOT / "dashboard" / "style.css")
 
 SCREENS = [
     "Promise Reliability",
@@ -26,6 +31,29 @@ ALL_STATES = "All states"
 STATE_FILTER = "Customer state"
 # Screens that carry the state filter; State Priorities always shows every state.
 FILTERED_SCREENS = ["Promise Reliability", "Customer Impact", "Seasonal Planning"]
+
+
+def begin_briefing():
+    """Run before the navigation widget is recreated; retain any chosen state."""
+    st.session_state["screen"] = SCREENS[0]
+
+
+def cover():
+    """The original brief is rendered directly, never copied or rewritten."""
+    with st.container(key="cover-hero"):
+        st.markdown("TUCANA MARKETPLACE · MSBA TEAM")
+        st.title("The Delivery Promise")
+        st.write(
+            "An executive briefing on delivery reliability, customer experience, "
+            "and investigation priorities."
+        )
+        st.button(
+            "Begin the briefing →", type="primary", key="begin-briefing",
+            on_click=begin_briefing,
+        )
+    with st.container(key="stakeholder-brief", border=True):
+        st.subheader("Stakeholder brief")
+        st.markdown((ROOT / "briefs" / "stakeholder-email.md").read_text(encoding="utf-8"))
 
 
 def scope_text(place):
@@ -89,6 +117,7 @@ def state_filter():
 def promise_reliability(state, place):
     scope = scope_text(place)
     st.title("Promise Reliability")
+    st.caption("How often do we break our promises?")
     counts = load_reliability(state).dropna(
         subset=["delivered_orders", "late_orders", "late_share_pct"]
     )
@@ -129,7 +158,7 @@ def promise_reliability(state, place):
         ])
     charts.kpi_row(tiles)
     charts.headline(
-        f"Q1 · {late:,} of {delivered:,} delivered orders are late.",
+        f"{late:,} of {delivered:,} delivered orders are late.",
         f"{scope} Arriving on the promised day is on time.",
     )
     st.write(
@@ -141,7 +170,7 @@ def promise_reliability(state, place):
         return
 
     charts.headline(
-        f"Q2 · Median delay is {median_text}; "
+        f"Median delay is {median_text}; "
         f"the 90th-percentile delay is {p90_text}.",
         f"{scope} Late orders only; calendar days past the promised date.",
     )
@@ -194,6 +223,7 @@ def review_scope(place):
 
 def customer_impact(state, place):
     st.title("Customer Impact")
+    st.caption("Why does it matter?")
     scores = load_review_score(state).set_index("timeliness")
     one_star = load_one_star(state).set_index("timeliness")
     bands = load_score_by_band(state)
@@ -233,7 +263,7 @@ def customer_impact(state, place):
 
     timeliness = ["On time", "Late"]
     charts.headline(
-        f"Q3 · Late orders score {charts.fmt(late_score, 'score')} stars "
+        f"Late orders score {charts.fmt(late_score, 'score')} stars "
         f"against {on_time_text} on time.",
         "Average review score, 0–5 stars.",
     )
@@ -243,7 +273,7 @@ def customer_impact(state, place):
         colors={"Late": charts.ACCENT},
     ))
     charts.headline(
-        f"Q4 · {charts.fmt(late_one_star, 'percent')} of late orders get a 1-star "
+        f"{charts.fmt(late_one_star, 'percent')} of late orders get a 1-star "
         f"review, against {charts.fmt(on_time_one_star, 'percent')} on time.",
         "Share of reviewed orders whose latest review is 1 star.",
     )
@@ -259,11 +289,11 @@ def customer_impact(state, place):
     by_band = bands.set_index("band")["avg_review_score"]
     if {"On time", "8+ days late"} <= set(by_band.index):
         q5_takeaway = (
-            f"Q5 · Review scores change from {charts.fmt(by_band['On time'], 'score')} "
+            f"Review scores change from {charts.fmt(by_band['On time'], 'score')} "
             f"to {charts.fmt(by_band['8+ days late'], 'score')} as lateness grows."
         )
     else:
-        q5_takeaway = "Q5 · Review scores by how late the order arrived."
+        q5_takeaway = "Review scores by how late the order arrived."
     charts.headline(
         q5_takeaway,
         "Average review score by days past the promised date, 0–5 stars.",
@@ -276,6 +306,7 @@ def customer_impact(state, place):
 
 def state_priorities():
     st.title("State Priorities")
+    st.caption("Where are the problems concentrated?")
     rate = load_state_rates().copy()
     count = load_state_counts().copy()
     totals = load_reliability().dropna(
@@ -307,7 +338,7 @@ def state_priorities():
         )
     charts.headline(
         takeaway,
-        f"Q6–Q7 · Historical database results · {FULL_PERIOD} · "
+        f"Historical database results · {FULL_PERIOD} · "
         "Delivered orders with an actual delivery date; customer state.",
     )
     charts.kpi_row([
@@ -330,12 +361,12 @@ def state_priorities():
         with column:
             if question == "Q6":
                 charts.headline(
-                    f"Q6 · {rate_lead['state_name']} leads at {rate_lead['late_share']:.1%} late.",
+                    f"{rate_lead['state_name']} leads at {rate_lead['late_share']:.1%} late.",
                     f"{FULL_PERIOD}; at least 300 delivered orders per state; top five late rates.",
                 )
             else:
                 charts.headline(
-                    f"Q7 · {count_lead['state_name']} has {count_lead['late_orders']:,} late deliveries.",
+                    f"{count_lead['state_name']} has {count_lead['late_orders']:,} late deliveries.",
                     f"{FULL_PERIOD}; all states eligible; top five late counts.",
                 )
             data["label"] = data.apply(
@@ -393,6 +424,7 @@ def seasonal_planning(state=None, place="All states"):
     """Screen 4. `state` (a state code) and `place` (its name) come from the
     sidebar's state filter; the default is all states."""
     st.title("Seasonal Planning")
+    st.caption("When do the problems intensify?")
     monthly = load_monthly(state)
     # The normal month is the median of the months with enough orders (spec
     # Q8, AC-14), taken from the rows already loaded: one query per visit.
@@ -445,7 +477,7 @@ def seasonal_planning(state=None, place="All states"):
     names = [f"{month:%B %Y}" for month in worst["month"]]
     listed = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
     charts.headline(
-        f"Q8 · {listed} ran furthest above the {normal_text} normal month.",
+        f"{listed} ran furthest above the {normal_text} normal month.",
         "Share of delivered orders that arrived after the promised date, per "
         "order month; the dashed line is the normal (median) month.",
     )
@@ -481,7 +513,7 @@ def seasonal_planning(state=None, place="All states"):
         for month in chronological
     ]
     charts.headline(
-        "Q9 · Order volume versus the previous 3 months: " + ", ".join(parts) + ".",
+        "Order volume versus the previous 3 months: " + ", ".join(parts) + ".",
         "Orders placed in each month against the average of the 3 months before "
         "it, so the first comparison is April 2024.",
     )
@@ -513,7 +545,7 @@ def seasonal_planning(state=None, place="All states"):
         base = (f", from {_days_text(by_days.at[reference, 'median_actual_days'])} "
                 f"in {reference:%B}" if reference in shown else "")
         charts.headline(
-            f"Q10 · Delivery took a median {span(actual)} days in the highlighted "
+            f"Delivery took a median {span(actual)} days in the highlighted "
             f"months{base}; promised windows were {span(promised)} days.",
             "Median days from order to delivery, and median days promised at "
             "order, per order month. Two separate medians, not days late.",
@@ -544,9 +576,14 @@ def placeholder(screen):
     )
 
 
-screen = st.sidebar.radio("Navigation", SCREENS, key="screen")
+with st.sidebar.container(key="sidebar-brand"):
+    st.markdown("**Tucana Marketplace**")
+    st.caption("The Delivery Promise")
+screen = st.sidebar.radio("Navigation", ["Cover", *SCREENS], key="screen")
 state, place = state_filter() if screen in FILTERED_SCREENS else (None, ALL_STATES)
-if screen == "Promise Reliability":
+if screen == "Cover":
+    cover()
+elif screen == "Promise Reliability":
     st.sidebar.caption(
         f"{place} · Full historical period: {FULL_PERIOD}. "
         "These are historical orders, not current performance."

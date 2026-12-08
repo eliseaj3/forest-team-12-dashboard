@@ -22,10 +22,11 @@ import streamlit as st
 # The accent marks what the headline is about; everything else is neutral.
 # Red is kept for a loss or a miss. The accent matches primaryColor in
 # .streamlit/config.toml.
-ACCENT = "#1F5FA8"
-NEUTRAL = "#B4BAC1"
+ACCENT = "#9E7E38"
+NEUTRAL = "#767676"
 NEGATIVE = "#B23B3B"
-TEXT = "#1F2933"
+TEXT = "#111111"
+BACKGROUND = "#F7F5F0"
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
@@ -65,7 +66,7 @@ def kpi_row(tiles: list[dict]) -> None:
     year"). Optional "comparison" supplies a plain caption without implying
     that a descriptive reference is a target or a change over time.
     """
-    for column, tile in zip(st.columns(len(tiles)), tiles):
+    for index, (column, tile) in enumerate(zip(st.columns(len(tiles)), tiles)):
         delta = None
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
@@ -73,12 +74,13 @@ def kpi_row(tiles: list[dict]) -> None:
             delta = sign + _PY[precision].format(abs(float(tile["delta"])))
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
-        column.metric(
-            tile["label"], fmt(tile["value"], tile["kind"]), delta,
-            help=tile.get("help"),
-        )
-        if tile.get("comparison"):
-            column.caption(tile["comparison"])
+        with column.container(border=True, key=f"kpi-{index}"):
+            st.metric(
+                tile["label"], fmt(tile["value"], tile["kind"]), delta,
+                help=tile.get("help"),
+            )
+            if tile.get("comparison"):
+                st.caption(tile["comparison"])
 
 
 def ranked_bar(
@@ -124,7 +126,7 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
     last = data.iloc[-1]
     fig.add_annotation(
         x=last[date], y=last[value], text=fmt(last[value], kind),
-        showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
+        showarrow=False, xanchor="left", xshift=8, font={"color": TEXT, "size": 14},
     )
     fig.update_xaxes(title=None, showgrid=False)
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
@@ -133,7 +135,7 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
 
 def show(fig: go.Figure) -> None:
     """Put a chart on the page, full width, without the toolbar."""
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": False})
 
 
 def ordered_bar(
@@ -213,7 +215,7 @@ def monthly_lines(
         ))
     fig.add_vrect(
         x0="2024-01-01", x1="2024-06-01", fillcolor=NEUTRAL,
-        opacity=0.14, layer="below", line_width=0,
+        opacity=0.13, layer="below", line_width=0,
     )
     fig.add_annotation(
         x="2024-03-15", y=1.16, yref="paper", showarrow=False,
@@ -228,7 +230,7 @@ def monthly_lines(
         fig.add_annotation(
             x="2024-02-01", y=.5, yref="paper", showarrow=False,
             text="Jan–Mar 2024:<br>not enough history", font={"size": 11, "color": TEXT},
-            bgcolor="white",
+            bgcolor=BACKGROUND,
         )
     # A thin month has no value, so it is a grey band over its calendar month,
     # not a point on the axis (a dot at 0 would read as "0% late").
@@ -276,12 +278,14 @@ def nothing_to_show(what: str = "these filters") -> None:
 
 
 def _house(fig: go.Figure, height: int) -> go.Figure:
+    fig.update_xaxes(tickfont={"color": TEXT})
+    fig.update_yaxes(tickfont={"color": TEXT})
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 60, "t": 10, "b": 0},
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        font={"color": TEXT, "size": 14},
+        plot_bgcolor=BACKGROUND,
+        paper_bgcolor=BACKGROUND,
+        font={"color": TEXT, "size": 14, "family": "Arial, sans-serif"},
         showlegend=False,
     )
     return fig

@@ -1,6 +1,7 @@
 """Issues #20, #21 and #23: the live dashboard's figures, four screens, and takeaways."""
 
 import json
+import re
 from pathlib import Path
 from statistics import median, quantiles
 
@@ -54,6 +55,8 @@ def app(engine, monkeypatch):
             str(ROOT / "streamlit_app.py"), default_timeout=60
         ).run()
         assert not dashboard.exception, "The app must load without an exception"
+        dashboard.button(key="begin-briefing").click().run()
+        assert not dashboard.exception, "The cover must open the first analysis screen"
         yield dashboard
     finally:
         st.cache_data.clear()
@@ -87,6 +90,9 @@ def test_ac2_screen1_shows(app):
     """The default screen reports 6.77% and the 6,534 / 96,470 population."""
     assert _metric(app, "Late share") == "6.77%"
     assert "6,534 of 96,470" in _main_text(app)
+    assert "6,534 of 96,470 delivered orders are late." in [
+        heading.value for heading in app.main.subheader
+    ]
 
 
 def test_ac3_screen1_reconciles(app, engine):
@@ -110,7 +116,7 @@ def test_ac12_screen_order_shows(app):
     """All four analysis screens can be opened in Camila's question order."""
     navigation = app.sidebar.radio
     assert len(navigation) == 1, "The sidebar must provide four-screen navigation"
-    assert navigation[0].options == SCREENS
+    assert navigation[0].options == ["Cover", *SCREENS]
     assert navigation[0].value == SCREENS[0]
     for screen in SCREENS:
         app.sidebar.radio[0].set_value(screen).run()
@@ -122,6 +128,15 @@ def test_ac12_screen_order_shows(app):
             for element in app.main.get(kind)
         ]
         assert screen in headings, f"Opening {screen} must show that screen"
+        # Q1–Q10 remain internal references, not leadership-facing labels.
+        visible_text = "\n".join([
+            _main_text(app),
+            *(tile.label for tile in app.metric),
+            *(element.label for element in app.sidebar.radio),
+            *(element.label for element in app.sidebar.selectbox),
+            *(element.value for element in app.sidebar.caption),
+        ])
+        assert not re.search(r"\bQ(?:10|[1-9])\b", visible_text), screen
 
 
 def test_ac12_screen1_headline_shows(app):

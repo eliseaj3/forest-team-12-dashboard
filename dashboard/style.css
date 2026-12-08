@@ -1,0 +1,60 @@
+/* Use named Streamlit containers so presentation stays separate from metrics. */
+.st-key-cover-hero {
+    background: #111111;
+    color: #F7F5F0;
+    border-top: 5px solid #9E7E38;
+    border-radius: 12px;
+    padding: clamp(1.5rem, 4vw, 3.5rem);
+    margin-bottom: 1.5rem;
+}
+.st-key-cover-hero h1 {
+    color: #F7F5F0;
+    font-size: clamp(2.3rem, 5vw, 4rem);
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    padding-bottom: 0.75rem;
+}
+.st-key-cover-hero p { color: #F7F5F0; max-width: 46rem; line-height: 1.65; }
+.st-key-begin-briefing button {
+    background: #9E7E38;
+    color: #111111;
+    border: 2px solid #9E7E38;
+    font-weight: 700;
+    margin-top: 0.75rem;
+    min-height: 3rem;
+}
+.st-key-begin-briefing button p { color: #111111; }
+.st-key-begin-briefing button:hover {
+    background: #B79850;
+    border-color: #B79850;
+    color: #111111;
+}
+.st-key-begin-briefing button:focus-visible {
+    outline: 3px solid #F7F5F0;
+    outline-offset: 4px;
+}
+.st-key-stakeholder-brief {
+    background: #FFFFFF;
+    color: #111111;
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    border-radius: 12px;
+}
+.st-key-stakeholder-brief p { max-width: 75ch; line-height: 1.75; white-space: pre-line; }
+.st-key-stakeholder-brief h3 { color: #111111; }
+.st-key-sidebar-brand { border-bottom: 2px solid #9E7E38; padding-bottom: 1rem; }
+.st-key-sidebar-brand p { color: #111111; }
+.st-key-screen label { padding: 0.4rem 0.6rem; border-left: 3px solid transparent; }
+.st-key-screen label:has(input:checked) {
+    border-left-color: #9E7E38;
+    background: #F7F5F0;
+    font-weight: 700;
+}
+.st-key-screen label:has(input:focus-visible) { outline: 2px solid #111111; }
+.st-key-kpi-0, .st-key-kpi-1, .st-key-kpi-2, .st-key-kpi-3 {
+    background: #FFFFFF;
+    color: #111111;
+    border-top: 3px solid #9E7E38;
+    padding: 1rem;
+    min-height: 11rem;
+    margin: 0.5rem 0 1.25rem;
+}
