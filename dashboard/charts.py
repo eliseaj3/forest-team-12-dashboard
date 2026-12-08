@@ -32,6 +32,8 @@ BACKGROUND = "#F7F5F0"
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
 _D3 = {"money": "$,.0f", "count": ",.0f", "percent": ".1%", "percent_precise": ".2%", "percent_whole": ".0%", "change": "+.0%", "cents": "$,.2f", "score": ".2f", "days": ",.1f"}
 _PY = {"money": "${:,.0f}", "count": "{:,.0f}", "percent": "{:.1%}", "percent_precise": "{:.2%}", "percent_whole": "{:.0%}", "change": "{:+.0%}", "cents": "${:,.2f}", "score": "{:.2f}", "days": "{:,.0f} days"}
+# Axis ticks drop trailing zeros (10%, not 10.0%); values on marks keep theirs.
+_AXIS = {**_D3, "percent": "~%", "percent_precise": "~%", "score": "~g", "days": "~g"}
 
 
 def _kind(kind: str, largest: float) -> str:
@@ -170,7 +172,7 @@ def ordered_bar(
     )
     upper = maximum if maximum is not None else max(float(data[value].max()) * 1.3, 1)
     fig.update_xaxes(range=[0, upper], title=None, showgrid=False,
-                     tickformat=_D3[kind], zeroline=False)
+                     tickformat=_AXIS[kind], zeroline=False)
     if reference is not None:
         position, caption = reference
         fig.add_vline(x=position, line_color=TEXT, line_dash="dot", line_width=1)
@@ -260,7 +262,7 @@ def monthly_lines(
         fixedrange=True,
     )
     fig.update_yaxes(
-        tickformat=_D3[kind], rangemode="tozero", gridcolor="#ECEEF1",
+        tickformat=_AXIS[kind], rangemode="tozero", gridcolor="#ECEEF1",
         title=None, fixedrange=True,
     )
     _house(fig, height=height)

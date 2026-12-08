@@ -1204,3 +1204,80 @@ def test_ac16_headline_chosen_state(screen4):
     assert headline.startswith(expected_start)
     assert f"{span(peak_actual)} days in the highlighted months" in headline
     assert f"{days(actual[reference])} days in {month}" in headline
+
+
+# Issue #61: the polish items from the final review (design.md rules).
+
+
+def _open(app, screen):
+    app.sidebar.radio[0].set_value(screen).run()
+    assert not app.exception, f"{screen} must open without an exception"
+    return app
+
+
+def _captions(app):
+    return [element.value for element in app.main.caption]
+
+
+def _headings(app):
+    return [element.value for element in app.main.subheader]
+
+
+@pytest.mark.parametrize("screen, period, markers", [
+    ("Customer Impact", "4 Sep 2023–17 Oct 2025",
+     ["Average review score, 0–5 stars", "1 star.", "days past the promised date"]),
+    ("Seasonal Planning", "Jan 2024–Aug 2025",
+     ["the dashed line", "A surge is", "Two separate medians"]),
+])
+def test_polish_chart_captions_name_period_and_state(app, screen, period, markers):
+    _open(app, screen)
+    app.sidebar.selectbox[0].set_value("São Paulo").run()
+    for marker in markers:
+        (caption,) = [c for c in _captions(app) if marker in c]
+        assert period in caption and "São Paulo" in caption, caption
+
+
+def test_polish_on_time_comparison_has_one_decimal(app):
+    assert "vs 93.2% on time" in _captions(app)
+
+
+def test_polish_scope_caption_is_not_repeated(app):
+    scoped = [c for c in _captions(app) if "All states" in c]
+    assert len(scoped) == 3
+    assert sum("Historical database results" in c for c in scoped) == 1
+    assert all("4 Sep 2023–17 Oct 2025" in c for c in scoped)
+
+
+def test_polish_shared_states_is_plain_text(app):
+    _open(app, "State Priorities")
+    assert not app.main.info
+    assert any(m.value.startswith("Shared states:") for m in app.main.markdown)
+
+
+def test_polish_stars_lost_headline_reconciles(app, reviews):
+    """The new second headline equals the gap in an independent count."""
+    on_time = round(_average([s for days, s in reviews if days <= 0]), 2)
+    late = round(_average([s for days, s in reviews if days > 0]), 2)
+    _open(app, "Customer Impact")
+    assert (f"Being late costs {on_time - late:.2f} stars per review on average."
+            in _headings(app))
+
+
+def test_polish_lateness_headline_says_fall(app):
+    _open(app, "Customer Impact")
+    assert "Review scores fall from 4.29 to 1.70 as lateness grows." in _headings(app)
+
+
+def test_polish_cover_title_has_no_link_icon(app):
+    _open(app, "Cover")
+    assert app.main.title[0].proto.hide_anchor
+
+
+@pytest.mark.parametrize("screen", SCREENS)
+def test_polish_axes_have_no_needless_decimals(app, screen):
+    _open(app, screen)
+    for chart in app.main.get("plotly_chart"):
+        layout = json.loads(chart.proto.spec)["layout"]
+        for name in ("xaxis", "yaxis"):
+            tickformat = layout.get(name, {}).get("tickformat", "")
+            assert tickformat not in (".1%", ".2%", ".2f", ",.1f"), (screen, name)
